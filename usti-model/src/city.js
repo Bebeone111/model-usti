@@ -501,10 +501,14 @@ function facadeOnBeforeCompile(shader) {
       plaster = mix(plaster, plaster * vec3(0.55, 0.42, 0.28), awning);
       plaster = mix(plaster, plaster * vec3(0.78, 0.74, 0.68), sill);
       plaster *= mix(1.0, 0.78, course);
+      float streak = fract(sin(floor(vFacadeUv.x * 1.7) * 19.17 + floor(vFacadeUv.y * 0.35) * 7.3) * 23421.63);
+      plaster *= 0.96 + streak * 0.07;
       float cornice = step(0.9, fy) * (1.0 - ground);
       plaster = mix(plaster, plaster * vec3(0.74, 0.70, 0.64), cornice);
       float baseBand = ground * (1.0 - smoothstep(0.0, 0.12, gfy));
       plaster *= mix(1.0, 0.82, baseBand);
+      float recess = pane * (1.0 - ground) * (0.08 + 0.12 * step(fy, 0.36));
+      plaster *= 1.0 - recess;
       float id = floor(vFacadeUv.x / 3.05) * 17.0 + floor(vFacadeUv.y * 9.0);
       float lit = step(0.5, fract(sin(id * 127.13) * 43758.5453));
       diffuseColor.rgb = plaster + vec3(1.0, 0.48, 0.08) * pane * (1.0 - ground) * lit * nightGlow * 3.4;`,
@@ -567,7 +571,29 @@ function pyramidRoof(ring, sample, top, rise) {
 function facadeMaterial(color) {
   const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   material.onBeforeCompile = facadeOnBeforeCompile;
-  material.customProgramCacheKey = () => 'usti-facade-v8-shop';
+  material.customProgramCacheKey = () => 'usti-facade-v9-plaster';
+  return material;
+}
+
+function roofMaterial(color) {
+  const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvRoofPos = transformed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float tile = abs(fract(vRoofPos.x * 0.55 + vRoofPos.z * 0.18) - 0.5);
+        float row = abs(fract(vRoofPos.z * 0.72) - 0.5);
+        float grout = smoothstep(0.42, 0.5, tile) + smoothstep(0.44, 0.5, row);
+        diffuseColor.rgb *= 0.9 + 0.1 * (1.0 - grout);
+        diffuseColor.rgb *= 0.94 + 0.06 * fract(sin(dot(floor(vRoofPos.xz * 1.8), vec2(12.9898, 78.233))) * 43758.5453);`,
+      );
+  };
+  material.customProgramCacheKey = () => 'usti-roof-v2';
   return material;
 }
 
@@ -945,8 +971,9 @@ function canopyGeometry() {
       positions.push(0, y1, 0, Math.cos(a0) * radius, y0, Math.sin(a0) * radius, Math.cos(a1) * radius, y0, Math.sin(a1) * radius);
     }
   };
-  pushCone(0, 0.62, 1, 6);
-  pushCone(0.4, 1.02, 0.58, 6);
+  pushCone(0, 0.58, 1, 8);
+  pushCone(0.34, 0.92, 0.72, 8);
+  pushCone(0.7, 1.18, 0.42, 8);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
@@ -1085,7 +1112,7 @@ function addTrees(group, data, projector, sample, roads, blockers) {
   }
   if (!points.length) return { count: 0, trunks: null, canopy: null, rings: null };
   // Slightly richer greens against muted plaster (town-skyline contrast).
-  const greens = [0x2f7a38, 0x3f8c40, 0x529646, 0x267034, 0x5fa04c];
+  const greens = [0x2a7a34, 0x3d9140, 0x54a048, 0x21702f, 0x63a850, 0x3a8640];
   const trunks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.1, 0.16, 1, 5).translate(0, 0.5, 0),
     new THREE.MeshLambertMaterial({ color: 0x6a4b32 }),
@@ -1529,7 +1556,7 @@ export async function buildCity(data, projector, hooks = {}) {
     if (windows) {
       const mesh = new THREE.Mesh(windows, facadeMaterial(color));
       mesh.castShadow = false;
-      mesh.receiveShadow = false;
+      mesh.receiveShadow = true;
       group.add(mesh);
     }
     const plain = mergeList(wallBuckets[index].plain);
@@ -1538,7 +1565,7 @@ export async function buildCity(data, projector, hooks = {}) {
   ROOFS.forEach((color, index) => {
     const geometry = mergeList(roofBuckets[index]);
     if (!geometry) return;
-    group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })));
+    group.add(new THREE.Mesh(geometry, roofMaterial(color)));
   });
   for (const [color, parts] of extraWalls) {
     const geometry = mergeList(parts);
@@ -1546,14 +1573,14 @@ export async function buildCity(data, projector, hooks = {}) {
   }
   for (const [color, parts] of extraRoofs) {
     const geometry = mergeList(parts);
-    if (geometry) group.add(new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })));
+    if (geometry) group.add(new THREE.Mesh(geometry, roofMaterial(color)));
   }
   for (const [name, parts] of Object.entries(styledParts)) {
     const style = FACADE[name];
     const walls = mergeList(parts.walls);
     if (walls) group.add(new THREE.Mesh(walls, styledFacade(style, name)));
     const roofs = mergeList(parts.roofs);
-    if (roofs) group.add(new THREE.Mesh(roofs, new THREE.MeshLambertMaterial({ color: style.roof, side: THREE.DoubleSide })));
+    if (roofs) group.add(new THREE.Mesh(roofs, roofMaterial(style.roof)));
   }
   const keptTowers = [];
   for (const tower of towers.sort((a, b) => b.area - a.area)) {
@@ -1648,11 +1675,13 @@ export async function buildCity(data, projector, hooks = {}) {
   let waterMaterial = null;
   if (waterMesh) {
     waterMaterial = new THREE.MeshPhongMaterial({
-      color: 0x1a6d88,
-      specular: 0xb7dbe6,
-      shininess: 18,
+      color: 0x2a86a4,
+      specular: 0xd5eef6,
+      shininess: 42,
+      emissive: 0x0c3a4c,
+      emissiveIntensity: 0.38,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.8,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -1673,10 +1702,11 @@ export async function buildCity(data, projector, hooks = {}) {
           `#include <lights_phong_fragment>
           float spark = 0.5 + 0.5 * sin(vWorld.x * 0.07 + vWorld.z * 0.05 + uTime * 0.55);
           spark *= 0.5 + 0.5 * sin(vWorld.x * 0.028 - vWorld.z * 0.04);
-          reflectedLight.indirectSpecular += vec3(0.07, 0.11, 0.13) * spark * (0.16 + uNight * 0.5);`,
+          reflectedLight.indirectSpecular += vec3(0.12, 0.18, 0.2) * spark * (0.32 + uNight * 0.5);
+          reflectedLight.indirectDiffuse += vec3(0.05, 0.11, 0.13);`,
         );
     };
-    waterMaterial.customProgramCacheKey = () => 'usti-water-flat-v1';
+    waterMaterial.customProgramCacheKey = () => 'usti-water-flat-v3';
     const waterObject = new THREE.Mesh(waterMesh, waterMaterial);
     waterObject.name = 'water';
     waterObject.renderOrder = 0;

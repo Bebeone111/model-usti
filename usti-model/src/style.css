@@ -4,7 +4,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: #163044;
-  font-family: system-ui, sans-serif;
+  font-family: "Segoe UI", system-ui, sans-serif;
   color: #f7f3ea;
 }
 
@@ -26,7 +26,9 @@ body:not(.playing) #hud,
 body:not(.playing) #dock,
 body:not(.playing) #mini,
 body:not(.playing) #credit,
-body:not(.playing) #touch {
+body:not(.playing) #touch,
+body:not(.playing) #quest,
+body:not(.playing) #toast {
   visibility: hidden;
 }
 
@@ -44,10 +46,140 @@ a {
   position: absolute;
   top: calc(14px + env(safe-area-inset-top));
   left: calc(16px + env(safe-area-inset-left));
-  max-width: min(36rem, calc(100vw - 32px));
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  max-width: min(22rem, calc(100vw - 220px));
+  padding: 10px 12px 8px;
+  border-radius: 14px;
+  background: rgba(12, 22, 30, 0.55);
+  border: 1px solid rgba(247, 243, 234, 0.16);
+  backdrop-filter: blur(10px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   z-index: 4;
+}
+
+#quest {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(26rem, calc(100vw - 28px));
+  padding: 12px 14px 10px;
+  border-radius: 16px;
+  background: rgba(14, 24, 32, 0.78);
+  border: 1px solid rgba(240, 193, 78, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  z-index: 5;
+  text-align: center;
+}
+
+#quest-kicker,
+#quest-kind,
+#quest-score,
+#quest-timer,
+#quest-carry,
+#quest-hint,
+#quest-dist {
+  margin: 0;
+}
+
+#quest-kicker {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+#quest-kind {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #f0c14e;
+  font-weight: 700;
+}
+
+#quest h2 {
+  margin: 4px 0 4px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+#quest-hint {
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+#quest-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+
+#quest-arrow {
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 22px solid #f0c14e;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  transform-origin: 50% 70%;
+}
+
+#quest-dist {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+#quest-score,
+#quest-timer,
+#quest-carry {
+  font-size: 13px;
+  margin-top: 2px;
+}
+
+#quest-timer {
+  color: #ffd27a;
+  font-weight: 700;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  min-width: min(22rem, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(18, 36, 28, 0.9);
+  border: 1px solid rgba(168, 220, 170, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+  z-index: 8;
+  text-align: center;
+  pointer-events: none;
+}
+
+#toast strong,
+#toast span {
+  display: block;
+}
+
+#toast span {
+  margin-top: 2px;
+  opacity: 0.92;
+}
+
+#finale {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(12, 24, 34, 0.55);
 }
 
 #hud h1 {
@@ -169,6 +301,16 @@ a {
     max-width: calc(100% - 128px);
   }
 
+  #quest {
+    top: auto;
+    bottom: calc(196px + env(safe-area-inset-bottom));
+    width: calc(100vw - 20px);
+  }
+
+  #toast {
+    bottom: calc(318px + env(safe-area-inset-bottom));
+  }
+
   #credit {
     left: 12px;
     right: 12px;
@@ -268,7 +410,8 @@ a {
 #loading,
 #help,
 #menu,
-#poi {
+#poi,
+#finale {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -315,6 +458,10 @@ a {
   z-index: 32;
 }
 
+#finale {
+  z-index: 36;
+}
+
 #start[hidden],
 #loading[hidden],
 #help[hidden],
@@ -322,7 +469,10 @@ a {
 #poi[hidden],
 #map[hidden],
 #photo-bar[hidden],
-#restore[hidden] {
+#restore[hidden],
+#quest[hidden],
+#toast[hidden],
+#finale[hidden] {
   display: none;
 }
 
@@ -383,7 +533,9 @@ body.playing #start {
   border: 1px solid rgba(247, 243, 234, 0.45);
 }
 
-#enter {
+#enter,
+#game-start,
+#finale-restart {
   background: #f4ecdf;
   color: #1c2430;
 }
@@ -600,12 +752,16 @@ body.photo #dock,
 body.photo #mini,
 body.photo #credit,
 body.photo #touch,
+body.photo #quest,
+body.photo #toast,
 body.clean #hud,
 body.clean #dock,
 body.clean #mini,
 body.clean #credit,
 body.clean #touch,
-body.clean #actions {
+body.clean #actions,
+body.clean #quest,
+body.clean #toast {
   display: none;
 }
 

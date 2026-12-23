@@ -1,6 +1,6 @@
 # Model Ústí — centrum
 
-Průchozí 3D model historického centra Ústí nad Labem. Půdorysy, ulice, chodníky, stromy a jména jsou z OpenStreetMap, terén je DMR 5G a ortofoto ČÚZK. Chodí se pěšky, auta v téhle verzi nejsou.
+Průchozí 3D model historického centra Ústí nad Labem s krátkou pěší hrou. Půdorysy, ulice, chodníky, stromy a jména jsou z OpenStreetMap, terén je DMR 5G a ortofoto ČÚZK. Chodí se pěšky, auta v téhle verzi nejsou.
 
 ## Spuštění
 
@@ -11,7 +11,9 @@ npm run dev
 
 Prohlížeč: [http://127.0.0.1:5173](http://127.0.0.1:5173)
 
-Ovládání: **WASD** chůze (výchozí 14,4 m/s, dřívější Shift, posuvník 1–16), **Shift** nebo tlačítko Rychle asi dvojnásobek, **myš** rozhlížení (nejdřív kliknout do obrazu), **Esc** uvolní kurzor. Šipky otáčejí pohled i bez zamčené myši. Kolečko mění odstup kamery, **V** přepíná první osobu, **M** mapu, **E** kartu místa, **Tab** nápovědu. Jemnější terén při novém stažení: `npm run download -- --terrain-mpp=5` (výchozí je 8 m, nasazená mřížka zůstává u osmi metrů).
+Ovládání: **WASD** chůze (výchozí 14,4 m/s, dřívější Shift, posuvník 1–16), **Shift** nebo tlačítko Rychle asi dvojnásobek, **myš** rozhlížení (nejdřív kliknout do obrazu), **Esc** uvolní kurzor. Šipky otáčejí pohled i bez zamčené myši. Kolečko mění odstup kamery, **V** přepíná první osobu, **M** mapu, **E** kartu místa, **Tab** nápovědu.
+
+Hra **Pochůzka centrem** začíná tlačítkem Začít hru. Úkoly jsou česky: návštěva šikmé věže, káva z C'UP na magistrát, lístek z Fora do Divadla, mosty a výstup na Větruši na čas. HUD ukazuje úkol, šipku, vzdálenost, skóre a počet splněných. Po splnění naskočí další úkol. Restart je v menu. Tlačítko Jen se projít nechá starou volnou procházku. Jemnější terén při novém stažení: `npm run download -- --terrain-mpp=5` (výchozí je 8 m, nasazená mřížka zůstává u osmi metrů).
 
 HTML žádá indexaci (`robots` a `robots.txt`). Nasazený hosting k tomu někdy přidá hlavičku `x-robots-tag: noindex`; tu z projektu nejde přepsat.
 
