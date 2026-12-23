@@ -69,7 +69,7 @@ export async function fetchWeather() {
   return json.current || null;
 }
 
-export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
+export function createDaylight({ hemi, sun, fill, sky, fog, scene, camera }) {
   let season = 'auto';
   let fireworksOn = false;
   const starsGeo = new THREE.BufferGeometry();
@@ -140,12 +140,16 @@ export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
     sun.position.set(-(player.x + x * 90), player.y + y * 90, player.z + z * 90);
     sun.target.position.set(-player.x, player.y, player.z);
     sun.target.updateMatrixWorld();
-    // Directional sun with a lower fill so facades and street shadows stay readable.
-    sun.intensity = 0.7 + sunAmt * (wet ? 0.95 : 1.55);
-    sun.color.set(sunAmt > 0.55 ? 0xfff4dc : wet ? 0xe8eef4 : 0xffe0b8);
-    hemi.intensity = 0.7 + sunAmt * 0.48;
-    hemi.color.set(sunAmt > 0.45 ? 0xfff1dd : 0xb7c6dc);
-    hemi.groundColor.set(sunAmt > 0.45 ? 0x6f8f5c : 0x4a5564);
+    // Strong sun and a low sky fill so facades, streets, and cast shadows stay readable.
+    sun.intensity = 0.72 + sunAmt * (wet ? 1.35 : 2.85);
+    sun.color.set(sunAmt > 0.55 ? 0xfff1cc : wet ? 0xe8eef4 : 0xffe0b8);
+    hemi.intensity = 0.42 + sunAmt * 0.18;
+    hemi.color.set(sunAmt > 0.45 ? 0xd4e4f4 : 0xb7c6dc);
+    hemi.groundColor.set(sunAmt > 0.45 ? 0x5a7048 : 0x4a5564);
+    if (fill) {
+      fill.position.set(-(player.x - x * 70), player.y + 36, player.z - z * 70);
+      fill.intensity = 0.2 + sunAmt * 0.12;
+    }
     sky.material.uniforms.night.value = night;
     sky.material.uniforms.cloud.value = Math.max(cloud, wet ? 0.72 : 0);
     if (sky.material.uniforms.sunDir) sky.material.uniforms.sunDir.value.set(x, y, z);
@@ -153,10 +157,10 @@ export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
     if (sky.material.uniforms.season) {
       sky.material.uniforms.season.value = seasonNow === 'autumn' ? 0.55 : seasonNow === 'winter' ? 0.25 : seasonNow === 'spring' ? 0.15 : 0;
     }
-    const fogColor = new THREE.Color(wet ? 0xb8c6d0 : 0xc8dceb).lerp(new THREE.Color(0x1a2740), night * 0.82);
+    const fogColor = new THREE.Color(wet ? 0xb8c6d0 : 0xb7d0e4).lerp(new THREE.Color(0x1a2740), night * 0.82);
     fog.color.copy(fogColor);
-    fog.near = 120 - cloud * 46 - (wet ? 36 : 0);
-    fog.far = 1480 - cloud * 400 - night * 360 - (wet ? 170 : 0);
+    fog.near = 150 - cloud * 28 - (wet ? 24 : 0);
+    fog.far = 1480 - cloud * 280 - night * 280 - (wet ? 140 : 0);
     sky.position.set(player.x, player.y, player.z);
     const phrase = weatherPhrase(weather?.weather_code);
     const temp = Number.isFinite(weather?.temperature_2m) ? ` · ${Math.round(weather.temperature_2m)} °C` : '';

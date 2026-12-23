@@ -288,13 +288,16 @@ export function placeQuayRibbon(group, chains, decks, sample, waterY, material, 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  const uvs = [];
+  for (let i = 0; i < positions.length; i += 3) uvs.push(positions[i] * 0.28, positions[i + 2] * 0.28);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   const mesh = new THREE.Mesh(
     geometry,
-    material || new THREE.MeshLambertMaterial({ color: 0x3a414c, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+    material || new THREE.MeshLambertMaterial({ color: 0x8d8478, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
   );
   mesh.name = 'quay-ribbon';
   mesh.renderOrder = 3;
-  mesh.userData.noShadow = true;
+  mesh.receiveShadow = true;
   group.add(mesh);
   return { mesh };
 }

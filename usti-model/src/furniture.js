@@ -244,7 +244,7 @@ export function addStreetFurniture(group, collection, projector, sample, highway
   stopGeo.translate(0, 1.7, 0);
   const stopCap = new THREE.BoxGeometry(1.15, 0.08, 0.7);
   stopCap.translate(0, 3.2, 0.2);
-  const carColors = [0xd8dde2, 0x3a4048, 0x8a3030, 0x2f5f8f, 0xcfc6b0, 0x4a5540];
+  const carColors = [0xe4e8ec, 0x2c333c, 0xa33a32, 0x2a5f96, 0xd2c4a4, 0x3f6a42];
   const meshes = [
     instanced(mergeGeometries([benchGeo, backGeo]), new THREE.MeshLambertMaterial({ color: 0x6d4c34 }), benches, (dummy, point) => {
       dummy.position.set(point.x, point.y, point.z);

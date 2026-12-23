@@ -21,6 +21,7 @@ import { addCableCar } from './cable.js';
 import { createDaylight, fetchAirQuality, fetchWeather } from './daylight.js';
 import { createAmbience } from './ambience.js';
 import { createGame } from './game.js';
+import { makeSceneTextures } from './surfaces.js';
 
 const canvas = document.querySelector('#view');
 const titleEl = document.querySelector('#title');
@@ -80,20 +81,23 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
-renderer.setClearColor(0xb9d4ea, 1);
+renderer.setClearColor(0x6ea4cc, 1);
 renderer.shadowMap.enabled = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 // Street-scale haze: distant blocks soften without hiding the whole centrum.
-scene.fog = new THREE.Fog(0xc5d8e8, 120, 1480);
-const hemi = new THREE.HemisphereLight(0xfff1dd, 0x6f8f5c, 1.05);
+scene.fog = new THREE.Fog(0xb7d0e4, 150, 1480);
+const hemi = new THREE.HemisphereLight(0xdce8f4, 0x6e8054, 0.5);
 scene.add(hemi);
 const view = new THREE.Group();
 view.name = 'view';
 view.scale.x = -1;
 scene.add(view);
-const sun = new THREE.DirectionalLight(0xfff2d6, 1.72);
+const sun = new THREE.DirectionalLight(0xfff1d2, 2.35);
+const fill = new THREE.DirectionalLight(0xc5d6e8, 0.3);
+fill.position.set(40, 30, -50);
+scene.add(fill);
 sun.position.set(-460, 780, 240);
 // Lights stay in scene space. The view group mirrors X, and a mirrored light breaks the shadow camera.
 scene.add(sun);
@@ -108,8 +112,8 @@ const sky = new THREE.Mesh(
     toneMapped: false,
     uniforms: {
       // Pale midday blue with bleached horizon — readable, not postcard-saturated.
-      top: { value: new THREE.Color(0x3d86c6) },
-      horizon: { value: new THREE.Color(0xd7e6f2) },
+      top: { value: new THREE.Color(0x1c62b0) },
+      horizon: { value: new THREE.Color(0x9ec4e0) },
       cloud: { value: 0 },
       night: { value: 0 },
       season: { value: 0 },
@@ -155,19 +159,20 @@ const sky = new THREE.Mesh(
         float t = smoothstep(-0.02, 0.55, h);
         float haze = 1.0 - smoothstep(0.0, 0.18, h);
         vec3 day = mix(horizon, top, t);
-        day = mix(day, horizon, haze * 0.28);
+        day = mix(day, horizon, haze * 0.18);
         vec2 cuv = n.xz / max(0.18, n.y + 0.35) + vec2(time * 0.004, time * 0.002);
         float clouds = noise(cuv * 2.4) * 0.55 + noise(cuv * 5.1) * 0.3 + noise(cuv * 11.0) * 0.15;
-        float puff = smoothstep(0.40, 0.66, clouds) * smoothstep(0.04, 0.32, h);
-        day = mix(day, vec3(0.96, 0.97, 0.99), puff * (0.46 + cloud * 0.34));
+        float puff = smoothstep(0.38, 0.66, clouds) * smoothstep(0.04, 0.32, h);
+        day = mix(day, vec3(0.96, 0.97, 0.99), puff * (0.48 + cloud * 0.28));
+        day = mix(day, vec3(0.58, 0.66, 0.74), puff * 0.16);
         float veil = 0.82 + 0.08 * n.y;
-        vec3 overcast = vec3(0.72, 0.76, 0.80) * veil;
+        vec3 overcast = vec3(0.70, 0.75, 0.80) * veil;
         day = mix(day, overcast, cloud * (1.0 - t * 0.28));
         float sunDot = max(dot(n, normalize(sunDir)), 0.0);
-        float disk = pow(sunDot, 980.0);
-        float glow = pow(sunDot, 8.0);
-        day += vec3(1.0, 0.93, 0.72) * disk * 1.6 * (1.0 - night);
-        day += vec3(1.0, 0.86, 0.55) * glow * 0.22 * (1.0 - night) * (1.0 - cloud * 0.6);
+        float disk = pow(sunDot, 860.0);
+        float glow = pow(sunDot, 7.0);
+        day += vec3(1.0, 0.95, 0.76) * disk * 3.1 * (1.0 - night);
+        day += vec3(1.0, 0.86, 0.54) * glow * 0.42 * (1.0 - night) * (1.0 - cloud * 0.55);
         vec3 dusk = mix(vec3(0.07, 0.11, 0.2), vec3(0.18, 0.08, 0.05), season);
         vec3 color = mix(day, dusk, night);
         float star = step(0.992, ign(n.xz * 80.0)) * night * (1.0 - cloud);
@@ -267,7 +272,9 @@ const api = {
     return { phase: bob, gait, moving: gait > 0.45 };
   },
 };
-if (import.meta.env.DEV) window.__usti = api;
+if (import.meta.env.DEV) {
+  window.__usti = api;
+}
 
 let composer = null;
 let fxaaPass = null;
@@ -677,11 +684,11 @@ function limbBox(width, height, depth, material) {
 }
 
 function makePerson() {
-  const skin = new THREE.MeshLambertMaterial({ color: 0x8a684c });
-  const hair = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
-  const shirt = new THREE.MeshLambertMaterial({ color: 0x121820 });
-  const pants = new THREE.MeshLambertMaterial({ color: 0x0a0c0e });
-  const shoes = new THREE.MeshLambertMaterial({ color: 0x161311 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xc4a07a });
+  const hair = new THREE.MeshLambertMaterial({ color: 0x2a2118 });
+  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f5d86 });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x3c4654 });
+  const shoes = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
   const group = new THREE.Group();
   group.name = 'person';
   const torso = limbBox(0.36, 0.46, 0.18, shirt);
@@ -878,8 +885,8 @@ function applyQuality(level) {
   if (preset.shadows) {
     const mapSize = quality === 'high' ? 2048 : 1024;
     sun.shadow.mapSize.set(mapSize, mapSize);
-    sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.08;
     const shadowCam = sun.shadow.camera;
     shadowCam.left = -90;
     shadowCam.right = 90;
@@ -1189,7 +1196,7 @@ function setProgress(ratio, step) {
   statusEl.textContent = step;
 }
 
-function addGround(_texture, grid) {
+function addGround(texture, grid) {
   const { minX, maxX, minZ, maxZ } = projector;
   const cols = grid.width;
   const rows = grid.height;
@@ -1226,10 +1233,10 @@ function addGround(_texture, grid) {
       indexOf.set(key, index);
       const y = grid.sample(x, z);
       positions.push(x, y, z);
-      uvs.push(x * 0.14, z * 0.14);
+      uvs.push(x * 0.46, z * 0.46);
       const n = Math.sin(x * 0.041) * Math.cos(z * 0.037);
       const hill = Math.min(1, Math.max(0, (y - 138) / 90));
-      colors.push(0.46 + n * 0.04 + hill * 0.05, 0.48 + n * 0.05 - hill * 0.02, 0.38 + n * 0.03);
+      colors.push(0.92 + n * 0.05 + hill * 0.03, 0.96 + n * 0.04, 0.78 + n * 0.03);
     }
     return index;
   };
@@ -1254,7 +1261,8 @@ function addGround(_texture, grid) {
       const p01 = corner(c, r + 1);
       const p11 = corner(c + 1, r + 1);
       if (!hot && !midN && !midS && !midW && !midE) {
-        indices.push(p00, p01, p10, p10, p01, p11);
+        // Front faces point up so the mirrored view lights the terrain from above.
+        indices.push(p00, p10, p01, p10, p11, p01);
         continue;
       }
       const boundary = [p00];
@@ -1267,7 +1275,7 @@ function addGround(_texture, grid) {
       if (midN) boundary.push(mid(`h:${c}:${r}`, c, r, c + 1, r));
       const [cx, cz, cu, cv] = at(c + 0.5, r + 0.5);
       const center = vert(`c:${c}:${r}`, cx, cz, cu, cv);
-      for (let i = 0; i < boundary.length; i++) indices.push(center, boundary[i], boundary[(i + 1) % boundary.length]);
+      for (let i = 0; i < boundary.length; i++) indices.push(center, boundary[(i + 1) % boundary.length], boundary[i]);
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -1282,11 +1290,32 @@ function addGround(_texture, grid) {
   if (up < 0) {
     for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
   }
+  if (texture) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+  }
   groundMat = new THREE.MeshLambertMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    side: THREE.DoubleSide,
+    color: texture ? 0xffffff : 0x6aaa48,
+    map: texture || null,
+    vertexColors: Boolean(texture),
+    side: THREE.FrontSide,
   });
+  if (texture) {
+    groundMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = texture2D(map, vMapUv * 1.55);
+          vec4 sampledFar = texture2D(map, vMapUv * 0.38 + vec2(0.17, 0.11));
+          vec4 grassMix = mix(sampledDiffuseColor, sampledFar, 0.34);
+          diffuseColor *= grassMix;
+          diffuseColor.rgb *= 0.74 + grassMix.g * 0.5;
+        #endif`,
+      );
+    };
+    groundMat.customProgramCacheKey = () => 'usti-ground-grass-v4';
+  }
   const mesh = new THREE.Mesh(geometry, groundMat);
   mesh.name = 'ground';
   mesh.receiveShadow = true;
@@ -1584,10 +1613,10 @@ function frame(now) {
       }
       if (waterMat) {
         waterMat.opacity = 1;
-        waterMat.color.set(skyState.wet ? 0x1d6a82 : 0x2a86a4);
-        if (waterMat.shininess != null) waterMat.shininess = skyState.night > 0.45 ? 64 : 48;
-        if (waterMat.specular) waterMat.specular.set(skyState.night > 0.45 ? 0xd5eef6 : 0xd7f1f8);
-        if (waterMat.emissive) waterMat.emissive.set(skyState.night > 0.45 ? 0x071820 : 0x0c3a4c);
+        waterMat.color.set(skyState.wet ? 0x0c3648 : 0x0d3d52);
+        if (waterMat.shininess != null) waterMat.shininess = skyState.night > 0.45 ? 48 : 78;
+        if (waterMat.specular) waterMat.specular.set(skyState.night > 0.45 ? 0x6a90a0 : 0xb7d4de);
+        if (waterMat.emissive) waterMat.emissive.set(skyState.night > 0.45 ? 0x071820 : 0x062430);
       }
       if (lampMat) lampMat.emissiveIntensity = skyState.night > 0.4 ? 2.6 : 0.22;
       nightGlow.value = skyState.night > 0.32 ? 1.7 : 0;
@@ -1729,11 +1758,8 @@ async function boot() {
     detail = null;
   }
   terrain = makeTerrain(terrainGrid, projector, detail);
-  const grassTex = await loadPublicTexture('/textures/grass.jpg');
-  const pavingTex = await loadPublicTexture('/textures/paving.jpg');
-  const plazaTex = await loadPublicTexture('/textures/plaza.jpg');
-  const asphaltTex = await loadPublicTexture('/textures/asphalt.jpg');
-  addGround(null, terrain);
+  const sceneTex = makeSceneTextures();
+  addGround(sceneTex?.grass || null, terrain);
   setProgress(0.78, 'Sestavuji budovy…');
   const city = await buildCity(
     {
@@ -1744,10 +1770,15 @@ async function boot() {
       trees: loaded.trees,
       startHint: area.startHint,
       terrain,
-      asphaltMap: asphaltTex,
-      paveMap: pavingTex,
-      plazaMap: plazaTex,
-      grassMap: grassTex,
+      asphaltMap: sceneTex?.asphalt || null,
+      paveMap: sceneTex?.paving || null,
+      plazaMap: sceneTex?.plaza || null,
+      grassMap: sceneTex?.grass || null,
+      plasterMap: sceneTex?.plaster || null,
+      roofMap: sceneTex?.roof || null,
+      waterMap: sceneTex?.water || null,
+      barkMap: sceneTex?.bark || null,
+      leafMap: sceneTex?.leaf || null,
     },
     projector,
     {
@@ -1856,13 +1887,25 @@ async function boot() {
   collision.quayChains = city.quayChains || [];
   collision.waterY = city.waterY ?? 0.9;
   const riverRings = (city.basins || []).filter((basin) => basin.river).map((basin) => basin.outer);
+  const quayMap = sceneTex?.paving || null;
+  if (quayMap) {
+    quayMap.wrapS = THREE.RepeatWrapping;
+    quayMap.wrapT = THREE.RepeatWrapping;
+    quayMap.anisotropy = 8;
+  }
   const quayRibbon = placeQuayRibbon(
     view,
     city.quayChains,
     bridges.decks,
     terrain.sample.bind(terrain),
     city.waterY ?? 0.9,
-    null,
+    new THREE.MeshLambertMaterial({
+      color: quayMap ? 0xffffff : 0x9a9084,
+      map: quayMap,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
     riverRings,
     city.riverSurface ?? null,
   );
@@ -1932,7 +1975,11 @@ async function boot() {
       spawnPitch: poi.spawnPitch,
     }));
     api.clearWeather = () => {
-      weather = { temperature_2m: 12, weather_code: 1, cloud_cover: 16, rain: 0, wind_speed_10m: 4 };
+      weather = { temperature_2m: 12, weather_code: 0, cloud_cover: 4, rain: 0, wind_speed_10m: 4 };
+    };
+    api.setHour = (hours) => {
+      realClock = false;
+      hourShift = Number(hours) || 0;
     };
   }
   const bounds = { minX: projector.minX, maxX: projector.maxX, minZ: projector.minZ, maxZ: projector.maxZ };
@@ -1969,7 +2016,7 @@ async function boot() {
       overview.setOpen(false);
     },
   });
-  daylight = createDaylight({ hemi, sun, sky, fog: scene.fog, scene, camera });
+  daylight = createDaylight({ hemi, sun, fill, sky, fog: scene.fog, scene, camera });
   const applyHash = () => {
     const hashed = readHash();
     shotLook = shotLookQuery === 'down' ? 'down' : shotLookQuery === 'join' ? 'join' : shotLookQuery === 'logo' ? 'logo' : '';

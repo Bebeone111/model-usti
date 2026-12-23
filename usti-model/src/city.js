@@ -13,8 +13,10 @@ import {
   startPreference,
   windowRows,
 } from './geom.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildRoadGeometry, makeLineIndex } from './roads.js';
 import { onDeck } from './bridges.js';
+import { plasterMaterial } from './surfaces.js';
 
 // Muted Central-European plaster: warm beige/sand, less saturated ochre than before.
 const WALLS = [0xe8d7b8, 0xdcc6a0, 0xf0e4d0, 0xc9ae82, 0xe2d0ae, 0xb99672, 0xe8dcc8, 0xd4b892, 0xf2ebe0, 0xc8a87e, 0xe6d4b4, 0xd8c4a4];
@@ -468,50 +470,61 @@ export const nightGlow = { value: 0 };
 
 function facadeOnBeforeCompile(shader) {
   shader.uniforms.nightGlow = nightGlow;
+  shader.uniforms.plasterMap = { value: facadeMaps.plaster };
   shader.vertexShader = shader.vertexShader
     .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nvarying vec2 vFacadeUv;')
     .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacadeUv = uv;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vFacadeUv;\nuniform float nightGlow;')
+    .replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vFacadeUv;\nuniform float nightGlow;\nuniform sampler2D plasterMap;')
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      float fx = mod(vFacadeUv.x, 3.05);
+      float cell = 2.55;
+      float fx = mod(vFacadeUv.x, cell);
       float fy = fract(vFacadeUv.y);
       float ground = 1.0 - step(1.0, vFacadeUv.y);
       float gfy = clamp(vFacadeUv.y, 0.0, 1.0);
-      // Upper floors: recessed panes + light frame.
-      float pane = step(0.52, fx) * step(fx, 2.36) * step(0.30, fy) * step(fy, 0.72);
-      float frame = step(0.42, fx) * step(fx, 2.46) * step(0.24, fy) * step(fy, 0.78) * (1.0 - pane);
-      // Ground floor: wider shopfront glass + darker entry bay + awning strip.
-      float shop = ground * step(0.18, fx) * step(fx, 2.88) * step(0.22, gfy) * step(gfy, 0.82);
-      float entry = ground * step(1.15, fx) * step(fx, 1.9) * step(0.0, gfy) * step(gfy, 0.78);
-      float awning = ground * step(0.84, gfy) * step(gfy, 0.94) * step(0.1, fx) * step(fx, 2.95);
-      float sill = ground * step(0.16, gfy) * step(gfy, 0.24);
-      float course = step(fy, 0.045);
-      float grain = fract(sin(dot(floor(vFacadeUv * vec2(7.0, 11.0)), vec2(12.9898, 78.233))) * 43758.5453);
-      vec3 plaster = diffuseColor.rgb * (0.94 + grain * 0.08);
-      vec3 glass = vec3(0.12, 0.15, 0.18);
-      vec3 shopGlass = vec3(0.10, 0.14, 0.18);
-      vec3 doorBay = vec3(0.16, 0.12, 0.10);
-      plaster = mix(plaster, glass, pane * (1.0 - ground) * 0.88);
-      plaster = mix(plaster, plaster * vec3(0.86, 0.84, 0.80), frame * (1.0 - ground));
-      plaster = mix(plaster, shopGlass, shop * 0.92);
-      plaster = mix(plaster, doorBay, entry * 0.85);
-      plaster = mix(plaster, plaster * vec3(0.55, 0.42, 0.28), awning);
-      plaster = mix(plaster, plaster * vec3(0.78, 0.74, 0.68), sill);
-      plaster *= mix(1.0, 0.78, course);
-      float streak = fract(sin(floor(vFacadeUv.x * 1.7) * 19.17 + floor(vFacadeUv.y * 0.35) * 7.3) * 23421.63);
-      plaster *= 0.96 + streak * 0.07;
-      float cornice = step(0.9, fy) * (1.0 - ground);
-      plaster = mix(plaster, plaster * vec3(0.74, 0.70, 0.64), cornice);
-      float baseBand = ground * (1.0 - smoothstep(0.0, 0.12, gfy));
-      plaster *= mix(1.0, 0.82, baseBand);
-      float recess = pane * (1.0 - ground) * (0.08 + 0.12 * step(fy, 0.36));
+      vec3 grain = texture2D(plasterMap, vec2(vFacadeUv.x * 0.72, vFacadeUv.y * 1.35)).rgb;
+      vec3 grainFine = texture2D(plasterMap, vec2(vFacadeUv.x * 1.85, vFacadeUv.y * 2.4)).rgb;
+      vec3 plaster = diffuseColor.rgb * mix(vec3(0.58), vec3(1.34), mix(grain, grainFine, 0.35));
+      float dirt = smoothstep(0.0, 0.26, 1.0 - gfy) * ground;
+      plaster *= 1.0 - dirt * 0.22;
+      float outer = step(0.42, fx) * step(fx, 2.12) * step(0.20, fy) * step(fy, 0.82);
+      float pane = step(0.56, fx) * step(fx, 1.98) * step(0.30, fy) * step(fy, 0.74);
+      float reveal = outer * (1.0 - pane);
+      float frame = step(0.50, fx) * step(fx, 2.04) * step(0.26, fy) * step(fy, 0.78) * (1.0 - pane);
+      float mullion = pane * (step(abs(fx - 1.27), 0.05) + step(abs(fy - 0.52), 0.03));
+      float sill = step(0.36, fx) * step(fx, 2.18) * step(0.14, fy) * step(fy, 0.23);
+      float lintel = step(0.36, fx) * step(fx, 2.18) * step(0.78, fy) * step(fy, 0.88);
+      float sky = 0.28 + 0.72 * fy;
+      vec3 glass = mix(vec3(0.07, 0.14, 0.22), vec3(0.42, 0.62, 0.78), sky);
+      glass += vec3(0.28, 0.34, 0.38) * smoothstep(0.52, 0.78, fy) * pane;
+      float shop = ground * step(0.18, fx) * step(fx, 2.36) * step(0.26, gfy) * step(gfy, 0.80);
+      float shopFrame = ground * step(0.10, fx) * step(fx, 2.44) * step(0.16, gfy) * step(gfy, 0.88) * (1.0 - shop);
+      float shopMullion = shop * (step(abs(fx - 1.27), 0.045) + step(abs(fx - 0.72), 0.03) + step(abs(fx - 1.82), 0.03));
+      float entry = ground * step(1.00, fx) * step(fx, 1.54) * step(0.0, gfy) * step(gfy, 0.76);
+      float awning = ground * step(0.82, gfy) * step(gfy, 0.95) * step(0.14, fx) * step(fx, 2.40);
+      plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), reveal * (1.0 - ground) * 0.85);
+      plaster = mix(plaster, vec3(0.95, 0.92, 0.86), frame * (1.0 - ground));
+      plaster = mix(plaster, glass, pane * (1.0 - ground));
+      plaster = mix(plaster, vec3(0.90, 0.88, 0.82), mullion * (1.0 - ground));
+      plaster = mix(plaster, vec3(0.88, 0.84, 0.74), (sill + lintel) * (1.0 - ground));
+      plaster = mix(plaster, vec3(0.82, 0.78, 0.70), shopFrame);
+      plaster = mix(plaster, mix(vec3(0.12, 0.22, 0.28), vec3(0.40, 0.56, 0.66), gfy), shop * (1.0 - entry));
+      plaster = mix(plaster, vec3(0.78, 0.74, 0.68), shopMullion * (1.0 - entry));
+      plaster = mix(plaster, vec3(0.30, 0.18, 0.12), entry);
+      plaster = mix(plaster, vec3(0.58, 0.26, 0.16), awning);
+      float course = step(fy, 0.055);
+      plaster *= mix(1.0, 0.68, course);
+      float cornice = step(0.90, fy) * (1.0 - ground);
+      plaster = mix(plaster, vec3(0.78, 0.72, 0.64), cornice * 0.55);
+      float plinth = ground * step(gfy, 0.12);
+      plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), plinth);
+      float recess = pane * (1.0 - ground) * (0.14 + 0.12 * (1.0 - fy));
       plaster *= 1.0 - recess;
-      float id = floor(vFacadeUv.x / 3.05) * 17.0 + floor(vFacadeUv.y * 9.0);
-      float lit = step(0.5, fract(sin(id * 127.13) * 43758.5453));
-      diffuseColor.rgb = plaster + vec3(1.0, 0.48, 0.08) * pane * (1.0 - ground) * lit * nightGlow * 3.4;`,
+      float id = floor(vFacadeUv.x / cell) * 17.0 + floor(vFacadeUv.y * 9.0);
+      float lit = step(0.55, fract(sin(id * 127.13) * 43758.5453));
+      diffuseColor.rgb = plaster + vec3(1.0, 0.62, 0.28) * pane * (1.0 - ground) * lit * nightGlow * 2.4;`,
     );
 }
 
@@ -568,32 +581,45 @@ function pyramidRoof(ring, sample, top, rise) {
   return positions.length ? { positions, normals } : null;
 }
 
+const facadeMaps = { plaster: null, roof: null };
+
+function fallbackWaterMap() {
+  const texture = new THREE.DataTexture(new Uint8Array([128, 160, 180, 255]), 1, 1);
+  texture.needsUpdate = true;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
 function facadeMaterial(color) {
   const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
-  material.onBeforeCompile = facadeOnBeforeCompile;
-  material.customProgramCacheKey = () => 'usti-facade-v9-plaster';
+  material.shadowSide = THREE.DoubleSide;
+  if (facadeMaps.plaster) {
+    material.onBeforeCompile = facadeOnBeforeCompile;
+    material.customProgramCacheKey = () => 'usti-facade-v16-framed';
+  }
   return material;
 }
 
 function roofMaterial(color) {
   const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  material.shadowSide = THREE.DoubleSide;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.roofMap = { value: facadeMaps.roof };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvRoofPos = transformed;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRoofPos;\nuniform sampler2D roofMap;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float tile = abs(fract(vRoofPos.x * 0.55 + vRoofPos.z * 0.18) - 0.5);
-        float row = abs(fract(vRoofPos.z * 0.72) - 0.5);
-        float grout = smoothstep(0.42, 0.5, tile) + smoothstep(0.44, 0.5, row);
-        diffuseColor.rgb *= 0.9 + 0.1 * (1.0 - grout);
-        diffuseColor.rgb *= 0.94 + 0.06 * fract(sin(dot(floor(vRoofPos.xz * 1.8), vec2(12.9898, 78.233))) * 43758.5453);`,
+        vec3 tile = texture2D(roofMap, vRoofPos.xz * 0.42).rgb;
+        vec3 tileFar = texture2D(roofMap, vRoofPos.xz * 0.17 + vec2(0.21, 0.08)).rgb;
+        diffuseColor.rgb *= mix(vec3(0.38), vec3(1.34), mix(tile, tileFar, 0.22));`,
       );
   };
-  material.customProgramCacheKey = () => 'usti-roof-v2';
+  material.customProgramCacheKey = () => 'usti-roof-v7-tile';
   return material;
 }
 
@@ -643,13 +669,17 @@ function styledFacade(style, name) {
         `#include <color_fragment>
         float nx = mod(vFacadeUv.x, uCell) / uCell;
         float fy = fract(vFacadeUv.y);
-        float pane = step(0.18, nx) * step(nx, 0.82) * step(0.24, fy) * step(fy, 0.78);
-        if (uMode > 0.5 && uMode < 1.5) pane = step(0.36, nx) * step(nx, 0.64) * step(0.16, fy) * step(fy, 0.9);
-        if (uMode > 1.5) pane = step(0.1, fy) * step(fy, 0.78);
+        float pane = step(0.22, nx) * step(nx, 0.78) * step(0.26, fy) * step(fy, 0.76);
+        if (uMode > 0.5 && uMode < 1.5) pane = step(0.34, nx) * step(nx, 0.66) * step(0.18, fy) * step(fy, 0.86);
+        if (uMode > 1.5) pane = step(0.08, nx) * step(nx, 0.92) * step(0.12, fy) * step(fy, 0.78);
+        float frame = step(0.14, nx) * step(nx, 0.86) * step(0.18, fy) * step(fy, 0.84) * (1.0 - pane);
+        float mullion = pane * (step(abs(nx - 0.5), 0.02) + step(abs(fy - 0.52), 0.02));
         float cornice = smoothstep(0.8, 0.9, fy);
         float base = 1.0 - smoothstep(0.0, 0.16, fy);
-        vec3 tone = diffuseColor.rgb;
-        tone = mix(tone, uGlass, pane * 0.9);
+        vec3 tone = diffuseColor.rgb * (0.92 + 0.12 * fract(sin(dot(floor(vFacadeUv * 18.0), vec2(12.9898, 78.233))) * 43758.5453));
+        tone = mix(tone, uTrim, frame);
+        tone = mix(tone, mix(uGlass, uGlass * 1.7 + vec3(0.12, 0.16, 0.18), fy), pane);
+        tone = mix(tone, uTrim * 0.92, mullion);
         tone = mix(tone, uTrim, cornice);
         tone *= mix(1.0, 0.7, base * 0.8);
         float id = floor(vFacadeUv.x / max(uCell, 0.2)) * 19.0 + floor(vFacadeUv.y * 8.0);
@@ -657,7 +687,8 @@ function styledFacade(style, name) {
         diffuseColor.rgb = tone + vec3(1.0, 0.48, 0.08) * pane * lit * nightGlow * uGlow * 2.8;`,
       );
   };
-  material.customProgramCacheKey = () => `usti-landmark-${name}-town`;
+  material.shadowSide = THREE.DoubleSide;
+  material.customProgramCacheKey = () => `usti-landmark-${name}-framed`;
   return material;
 }
 
@@ -963,21 +994,20 @@ function treeUnit(salt, x, z) {
 }
 
 function canopyGeometry() {
-  const positions = [];
-  const pushCone = (y0, y1, radius, sides) => {
-    for (let i = 0; i < sides; i++) {
-      const a0 = (i / sides) * Math.PI * 2;
-      const a1 = ((i + 1) / sides) * Math.PI * 2;
-      positions.push(0, y1, 0, Math.cos(a0) * radius, y0, Math.sin(a0) * radius, Math.cos(a1) * radius, y0, Math.sin(a1) * radius);
-    }
+  const blob = (x, y, z, sx, sy, sz) => {
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    geo.scale(sx, sy, sz);
+    geo.translate(x, y, z);
+    return geo;
   };
-  pushCone(0, 0.58, 1, 8);
-  pushCone(0.34, 0.92, 0.72, 8);
-  pushCone(0.7, 1.18, 0.42, 8);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  const merged = mergeGeometries([
+    blob(0, 0.55, 0, 1.05, 0.78, 1.0),
+    blob(0.42, 0.78, 0.18, 0.68, 0.52, 0.64),
+    blob(-0.38, 0.7, -0.22, 0.64, 0.5, 0.6),
+    blob(0.08, 1.12, -0.04, 0.52, 0.42, 0.5),
+  ], false);
+  merged.computeVertexNormals();
+  return merged;
 }
 
 function addTrees(group, data, projector, sample, roads, blockers) {
@@ -1112,15 +1142,34 @@ function addTrees(group, data, projector, sample, roads, blockers) {
   }
   if (!points.length) return { count: 0, trunks: null, canopy: null, rings: null };
   // Slightly richer greens against muted plaster (town-skyline contrast).
-  const greens = [0x2a7a34, 0x3d9140, 0x54a048, 0x21702f, 0x63a850, 0x3a8640];
+  const greens = [0x7eae5c, 0x6a9a4e, 0x8fbf68, 0x5d8a46, 0x97c472, 0x749e52];
+  const bark = data.barkMap || null;
+  const leaf = data.leafMap || null;
+  const trunkMat = new THREE.MeshLambertMaterial({ color: bark ? 0xffffff : 0x6a4b32, map: bark });
+  const canopyMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: leaf });
+  if (leaf) {
+    canopyMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = texture2D(map, vMapUv * 1.6);
+          vec4 sampledFar = texture2D(map, vMapUv * 0.55 + vec2(0.19, 0.11));
+          vec4 leafMix = mix(sampledDiffuseColor, sampledFar, 0.32);
+          diffuseColor *= leafMix;
+          diffuseColor.rgb *= 0.72 + leafMix.g * 0.48;
+        #endif`,
+      );
+    };
+    canopyMat.customProgramCacheKey = () => 'usti-canopy-leaf-v2';
+  }
   const trunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.1, 0.16, 1, 5).translate(0, 0.5, 0),
-    new THREE.MeshLambertMaterial({ color: 0x6a4b32 }),
+    new THREE.CylinderGeometry(0.16, 0.24, 1, 7).translate(0, 0.5, 0),
+    trunkMat,
     points.length,
   );
   const canopy = new THREE.InstancedMesh(
     canopyGeometry(),
-    new THREE.MeshLambertMaterial({ color: 0xffffff }),
+    canopyMat,
     points.length,
   );
   const rings = new THREE.InstancedMesh(
@@ -1131,9 +1180,9 @@ function addTrees(group, data, projector, sample, roads, blockers) {
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   points.forEach((point, index) => {
-    const trunkH = 1.45 + point.scale * 1.05;
-    const canopyH = 2.15 + point.scale * 1.45;
-    const radius = 1.05 + point.scale * 0.85;
+    const trunkH = 2.6 + point.scale * 1.5;
+    const canopyH = 2.8 + point.scale * 1.7;
+    const radius = 1.7 + point.scale * 1.15;
     dummy.rotation.set(0, point.rot, 0);
     dummy.position.set(point.x, point.y, point.z);
     dummy.scale.set(1, trunkH, 1);
@@ -1167,7 +1216,6 @@ function addTrees(group, data, projector, sample, roads, blockers) {
 }
 
 function surfaceMaterial(texture, fallback, scale, key, offset = -3) {
-  // Lambert so asphalt/walk receive sun + soft shadows (MeshBasic stayed unlit).
   const material = new THREE.MeshLambertMaterial({
     color: texture ? 0xffffff : fallback,
     side: THREE.FrontSide,
@@ -1179,17 +1227,26 @@ function surfaceMaterial(texture, fallback, scale, key, offset = -3) {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.surfaceMap = { value: texture };
-    shader.uniforms.uScale = { value: scale };
     shader.vertexShader = shader.vertexShader
       .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nvarying vec2 vSurfUv;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>\nvSurfUv = position.xz * ${scale.toFixed(3)};`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D surfaceMap;\nvarying vec2 vSurfUv;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= texture2D(surfaceMap, vSurfUv).rgb;');
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 surf = texture2D(surfaceMap, vSurfUv).rgb;
+        float grit = fract(sin(dot(floor(vSurfUv * 54.0), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 surfB = texture2D(surfaceMap, vSurfUv * 0.41 + vec2(0.19, 0.07)).rgb;
+        vec3 mixed = mix(surf, surfB, 0.26);
+        mixed = mix(mixed, mixed * mixed * 1.18, 0.18);
+        diffuseColor.rgb *= mixed * (0.84 + grit * 0.22);`,
+      );
   };
-  material.customProgramCacheKey = () => `${key}-lit`;
+  material.customProgramCacheKey = () => `${key}-lit-v6`;
   return material;
 }
 
@@ -1280,6 +1337,8 @@ function addShores(group, rings, sample, box, waterY = 0.9) {
 }
 
 export async function buildCity(data, projector, hooks = {}) {
+  facadeMaps.plaster = data.plasterMap || null;
+  facadeMaps.roof = data.roofMap || null;
   const tick = async (phase, done, total) => {
     if (!hooks.onSlice) return;
     await hooks.onSlice({ phase, done, total });
@@ -1612,7 +1671,11 @@ export async function buildCity(data, projector, hooks = {}) {
       group.add(mesh);
     }
     const plain = mergeList(wallBuckets[index].plain);
-    if (plain) group.add(new THREE.Mesh(plain, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })));
+    if (plain) {
+      const plainMesh = new THREE.Mesh(plain, facadeMaterial(color));
+      plainMesh.receiveShadow = true;
+      group.add(plainMesh);
+    }
   });
   ROOFS.forEach((color, index) => {
     const geometry = mergeList(roofBuckets[index]);
@@ -1665,28 +1728,28 @@ export async function buildCity(data, projector, hooks = {}) {
 
   const parks = geometryFromParts(parkParts);
   if (parks) {
-    const parkMesh = new THREE.Mesh(parks, surfaceMaterial(data.grassMap, 0x5ea046, 0.18, 'usti-grass-v2', -1));
+    const parkMesh = new THREE.Mesh(parks, surfaceMaterial(data.grassMap, 0x3f7a38, 0.72, 'usti-grass-v6', -1));
     parkMesh.name = 'parks';
     parkMesh.renderOrder = 1;
     group.add(parkMesh);
   }
   const plazaMesh = geometryFromParts(paveParts);
   if (plazaMesh) {
-    const plazaObject = new THREE.Mesh(plazaMesh, surfaceMaterial(data.plazaMap, 0xd6c8b0, 0.12, 'usti-plaza-v2', -2));
+    const plazaObject = new THREE.Mesh(plazaMesh, surfaceMaterial(data.plazaMap, 0xcbb89a, 0.092, 'usti-plaza-v7', -2));
     plazaObject.name = 'plaza';
     plazaObject.renderOrder = 1;
     group.add(plazaObject);
   }
   const walkMesh = geometryFromParts(walkParts);
   if (walkMesh) {
-    const walkObject = new THREE.Mesh(walkMesh, surfaceMaterial(data.paveMap, 0xd0c8bc, 0.22, 'usti-walk-v2', -3));
+    const walkObject = new THREE.Mesh(walkMesh, surfaceMaterial(data.paveMap, 0xc8bba8, 0.74, 'usti-walk-v6', -3));
     walkObject.name = 'sidewalk';
     walkObject.renderOrder = 2;
     group.add(walkObject);
   }
   const asphalt = geometryFromParts(asphaltParts);
   if (asphalt) {
-    const asphaltMesh = new THREE.Mesh(asphalt, surfaceMaterial(data.asphaltMap, 0x3e4650, 0.16, 'usti-asphalt-v4', -4));
+    const asphaltMesh = new THREE.Mesh(asphalt, surfaceMaterial(data.asphaltMap, 0x3a4048, 0.92, 'usti-asphalt-v8', -4));
     asphaltMesh.name = 'asphalt';
     asphaltMesh.renderOrder = 3;
     group.add(asphaltMesh);
@@ -1727,11 +1790,11 @@ export async function buildCity(data, projector, hooks = {}) {
   let waterMaterial = null;
   if (waterMesh) {
     waterMaterial = new THREE.MeshPhongMaterial({
-      color: 0x2a86a4,
-      specular: 0xd5eef6,
-      shininess: 48,
-      emissive: 0x0c3a4c,
-      emissiveIntensity: 0.28,
+      color: 0x0d3d52,
+      specular: 0xb7d4de,
+      shininess: 78,
+      emissive: 0x03141c,
+      emissiveIntensity: 0.05,
       transparent: false,
       opacity: 1,
       depthWrite: true,
@@ -1743,22 +1806,47 @@ export async function buildCity(data, projector, hooks = {}) {
     waterMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = { value: 0 };
       shader.uniforms.uNight = { value: 0 };
+      shader.uniforms.waterMap = { value: data.waterMap || fallbackWaterMap() };
       waterMaterial.userData.shader = shader;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nuniform float uTime;\nuniform float uNight;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nuniform float uTime;\nuniform float uNight;\nuniform sampler2D waterMap;')
         .replace(
-          '#include <lights_phong_fragment>',
-          `#include <lights_phong_fragment>
-          float spark = 0.5 + 0.5 * sin(vWorld.x * 0.07 + vWorld.z * 0.05 + uTime * 0.55);
-          spark *= 0.5 + 0.5 * sin(vWorld.x * 0.028 - vWorld.z * 0.04);
-          reflectedLight.indirectSpecular += vec3(0.12, 0.18, 0.2) * spark * (0.32 + uNight * 0.5);
-          reflectedLight.indirectDiffuse += vec3(0.04, 0.1, 0.12);`,
+          '#include <normal_fragment_begin>',
+          `#include <normal_fragment_begin>
+          float nx = sin(vWorld.x * 0.28 + vWorld.z * 0.17 + uTime * 0.85) * 0.46 + sin(vWorld.z * 0.41 - uTime * 1.05) * 0.26;
+          float nz = cos(vWorld.z * 0.24 + vWorld.x * 0.14 + uTime * 0.74) * 0.4;
+          vec3 rippleN = texture2D(waterMap, vWorld.xz * 0.07 + vec2(uTime * 0.02, -uTime * 0.015)).rgb;
+          normal = normalize(normal + vec3(nx + (rippleN.r - 0.5) * 1.05, 0.0, nz + (rippleN.g - 0.5) * 1.05));`,
+        )
+        .replace(
+          'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + reflectedLight.indirectSpecular + totalEmissiveRadiance;',
+          `          vec2 wuv = vWorld.xz * 0.046;
+          vec3 rippleA = texture2D(waterMap, wuv + vec2(uTime * 0.018, uTime * 0.011)).rgb;
+          vec3 rippleB = texture2D(waterMap, wuv * 2.35 + vec2(-uTime * 0.024, uTime * 0.016)).rgb;
+          float chop = sin(vWorld.x * 0.23 + vWorld.z * 0.13 + uTime * 0.95) * sin(vWorld.z * 0.19 - vWorld.x * 0.08 - uTime * 0.7);
+          float wave = (rippleA.r - 0.38) * 1.7 + (rippleB.g - 0.36) * 1.15 + chop * 0.42;
+          float body = clamp(0.32 + wave * 0.86, 0.0, 1.0);
+          vec3 deep = vec3(0.012, 0.055, 0.10);
+          vec3 shallow = vec3(0.03, 0.20, 0.26);
+          vec3 crest = vec3(0.16, 0.40, 0.44);
+          vec3 waterColor = mix(deep, shallow, body);
+          waterColor = mix(waterColor, crest, smoothstep(0.16, 0.8, wave) * 0.58);
+          waterColor += vec3(0.42, 0.58, 0.62) * smoothstep(0.5, 0.96, wave) * 0.14;
+          float foam = smoothstep(0.7, 0.98, wave) * (0.3 + 0.7 * rippleB.b);
+          waterColor = mix(waterColor, vec3(0.55, 0.68, 0.70), foam * 0.18);
+          float ndl = clamp(dot(normalize(normal), normalize(vec3(0.32, 0.86, 0.28))), 0.0, 1.0);
+          waterColor *= 0.58 + 0.54 * ndl;
+          float fres = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), 2.0);
+          waterColor = mix(waterColor, vec3(0.28, 0.46, 0.56), fres * 0.32);
+          waterColor += reflectedLight.directSpecular * 1.15;
+          waterColor *= mix(1.0, 0.58, uNight);
+          vec3 outgoingLight = waterColor;`,
         );
     };
-    waterMaterial.customProgramCacheKey = () => 'usti-water-flat-v4';
+    waterMaterial.customProgramCacheKey = () => 'usti-water-waves-v15';
     const waterObject = new THREE.Mesh(waterMesh, waterMaterial);
     waterObject.name = 'water';
     waterObject.renderOrder = 2;
