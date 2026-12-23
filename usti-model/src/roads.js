@@ -1103,7 +1103,8 @@ export function buildRoadGeometry(features, projector) {
     const chain = densifyChain(simple, 3);
     if (chain.kind === 'asphalt') {
       if (quayFamily(chain.name)) {
-        quayChains.push(simple);
+        // Bridge decks are built separately. A quay ribbon along the span covers the river.
+        if (quayName(chain.name)) quayChains.push(simple);
         centerlines.push({ pts: chain.pts, half: chain.half, closed: chain.closed, quay: true });
       } else {
         centerlines.push({

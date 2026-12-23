@@ -8,18 +8,20 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import area from '../area.config.json';
 import { clipPolyline, makeProjector } from './geom.js';
 import { makeTerrain, terrainDetailFromBin, terrainFromBin } from './terrain.js';
-import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, walkBlocked, walkHeight } from './city.js';
+import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, sinkRiverChannel, walkBlocked, walkHeight } from './city.js';
 import { fetchBytes, fileLabel, loadOptionalJson, parseJson } from './load.js';
 import { hudRects, updateLabels } from './labels.js';
 import { collectMapGeometry, createOverview } from './overview.js';
 import { createPlaces } from './places.js';
 import { addJednoUstiMark, addStreetFurniture, addTrolleys } from './furniture.js';
-import { addSignatureBridges, nearestWalkDeck, punchWaterUnderDecks, seatRoadsToDecks } from './bridges.js';
+import { addSignatureBridges, nearestWalkDeck, seatRoadsToDecks } from './bridges.js';
 import { placeQuayRibbon } from './quay.js';
 import { addHeroBuildings } from './landmarks.js';
 import { addCableCar } from './cable.js';
 import { createDaylight, fetchAirQuality, fetchWeather } from './daylight.js';
 import { createAmbience } from './ambience.js';
+import { createGame } from './game.js';
+import { makeSceneTextures } from './surfaces.js';
 
 const canvas = document.querySelector('#view');
 const titleEl = document.querySelector('#title');
@@ -69,6 +71,7 @@ const glFail = document.querySelector('#gl-fail');
 if (!renderer) {
   glFail.hidden = false;
   document.querySelector('#enter').disabled = true;
+  document.querySelector('#game-start').disabled = true;
   document.querySelector('#tour-start').disabled = true;
   throw new Error('WebGL není k dispozici.');
 }
@@ -77,23 +80,28 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PRESETS[quality].d
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
-renderer.setClearColor(0xb9d4ea, 1);
+renderer.toneMappingExposure = 1.12;
+renderer.setClearColor(0x6ea4cc, 1);
 renderer.shadowMap.enabled = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 // Street-scale haze: distant blocks soften without hiding the whole centrum.
-scene.fog = new THREE.Fog(0xc8dceb, 140, 1650);
-const hemi = new THREE.HemisphereLight(0xfff1dd, 0x6f8f5c, 1.05);
+scene.fog = new THREE.Fog(0xb7d0e4, 150, 1480);
+const hemi = new THREE.HemisphereLight(0xdce8f4, 0x6e8054, 0.5);
 scene.add(hemi);
 const view = new THREE.Group();
 view.name = 'view';
 view.scale.x = -1;
 scene.add(view);
-const sun = new THREE.DirectionalLight(0xfff2d6, 1.72);
-sun.position.set(460, 780, 240);
-view.add(sun);
+const sun = new THREE.DirectionalLight(0xfff1d2, 2.35);
+const fill = new THREE.DirectionalLight(0xc5d6e8, 0.3);
+fill.position.set(40, 30, -50);
+scene.add(fill);
+sun.position.set(-460, 780, 240);
+// Lights stay in scene space. The view group mirrors X, and a mirrored light breaks the shadow camera.
+scene.add(sun);
+scene.add(sun.target);
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(5200, 28, 18),
@@ -104,11 +112,13 @@ const sky = new THREE.Mesh(
     toneMapped: false,
     uniforms: {
       // Pale midday blue with bleached horizon — readable, not postcard-saturated.
-      top: { value: new THREE.Color(0x6aa8d4) },
-      horizon: { value: new THREE.Color(0xe8eef4) },
+      top: { value: new THREE.Color(0x1c62b0) },
+      horizon: { value: new THREE.Color(0x9ec4e0) },
       cloud: { value: 0 },
       night: { value: 0 },
       season: { value: 0 },
+      sunDir: { value: new THREE.Vector3(0.35, 0.72, 0.28) },
+      time: { value: 0 },
     },
     vertexShader: `
       varying vec3 vPos;
@@ -125,20 +135,44 @@ const sky = new THREE.Mesh(
       uniform float cloud;
       uniform float night;
       uniform float season;
+      uniform vec3 sunDir;
+      uniform float time;
       float ign(vec2 p) {
         return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      }
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        float a = hash(i);
+        float b = hash(i + vec2(1.0, 0.0));
+        float c = hash(i + vec2(0.0, 1.0));
+        float d = hash(i + vec2(1.0, 1.0));
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
       }
       void main() {
         vec3 n = normalize(vPos);
         float h = n.y;
-        // Stronger horizon bleach so far streets melt into haze like a town skyline.
         float t = smoothstep(-0.02, 0.55, h);
-        float haze = 1.0 - smoothstep(0.0, 0.22, h);
+        float haze = 1.0 - smoothstep(0.0, 0.18, h);
         vec3 day = mix(horizon, top, t);
-        day = mix(day, horizon * 1.02, haze * 0.55);
+        day = mix(day, horizon, haze * 0.18);
+        vec2 cuv = n.xz / max(0.18, n.y + 0.35) + vec2(time * 0.004, time * 0.002);
+        float clouds = noise(cuv * 2.4) * 0.55 + noise(cuv * 5.1) * 0.3 + noise(cuv * 11.0) * 0.15;
+        float puff = smoothstep(0.38, 0.66, clouds) * smoothstep(0.04, 0.32, h);
+        day = mix(day, vec3(0.96, 0.97, 0.99), puff * (0.48 + cloud * 0.28));
+        day = mix(day, vec3(0.58, 0.66, 0.74), puff * 0.16);
         float veil = 0.82 + 0.08 * n.y;
-        vec3 overcast = vec3(0.72, 0.76, 0.80) * veil;
+        vec3 overcast = vec3(0.70, 0.75, 0.80) * veil;
         day = mix(day, overcast, cloud * (1.0 - t * 0.28));
+        float sunDot = max(dot(n, normalize(sunDir)), 0.0);
+        float disk = pow(sunDot, 860.0);
+        float glow = pow(sunDot, 7.0);
+        day += vec3(1.0, 0.95, 0.76) * disk * 3.1 * (1.0 - night);
+        day += vec3(1.0, 0.86, 0.54) * glow * 0.42 * (1.0 - night) * (1.0 - cloud * 0.55);
         vec3 dusk = mix(vec3(0.07, 0.11, 0.2), vec3(0.18, 0.08, 0.05), season);
         vec3 color = mix(day, dusk, night);
         float star = step(0.992, ign(n.xz * 80.0)) * night * (1.0 - cloud);
@@ -177,7 +211,7 @@ const WALK_MAX = 16;
 const person = makePerson();
 const blob = new THREE.Mesh(
   new THREE.CircleGeometry(0.38, 14),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
 );
 blob.rotation.x = -Math.PI / 2;
 person.scale.x = -1;
@@ -190,7 +224,6 @@ let labels = [];
 let bob = 0;
 let gait = 0;
 let groundMat = null;
-const GROUND_REST = new THREE.Color(0x6a6660);
 let waterMat = null;
 let lampMat = null;
 let poiMarks = [];
@@ -201,8 +234,11 @@ let furniture = null;
 let trolleys = null;
 let cable = null;
 let places = null;
+let game = null;
+let tokenMark = null;
 let overview = null;
 let daylight = null;
+let finaleOpen = false;
 let weather = null;
 let airQuality = null;
 let goalMark = null;
@@ -236,7 +272,9 @@ const api = {
     return { phase: bob, gait, moving: gait > 0.45 };
   },
 };
-if (import.meta.env.DEV) window.__usti = api;
+if (import.meta.env.DEV) {
+  window.__usti = api;
+}
 
 let composer = null;
 let fxaaPass = null;
@@ -283,7 +321,7 @@ function typing(event) {
 }
 
 function overlayBlocks() {
-  return helpOpen || menuOpen || overview?.isOpen();
+  return helpOpen || menuOpen || overview?.isOpen() || finaleOpen;
 }
 
 window.addEventListener('keydown', (event) => {
@@ -297,6 +335,7 @@ window.addEventListener('keydown', (event) => {
     else if (poiOpen) closePoi();
     else if (menuOpen) closeMenu();
     else if (helpOpen) closeHelp();
+    else if (finaleOpen) closeFinale();
     else if (overview?.isOpen()) overview.setOpen(false);
     return;
   }
@@ -645,11 +684,11 @@ function limbBox(width, height, depth, material) {
 }
 
 function makePerson() {
-  const skin = new THREE.MeshLambertMaterial({ color: 0x8a684c });
-  const hair = new THREE.MeshLambertMaterial({ color: 0x1a1410 });
-  const shirt = new THREE.MeshLambertMaterial({ color: 0x121820 });
-  const pants = new THREE.MeshLambertMaterial({ color: 0x0a0c0e });
-  const shoes = new THREE.MeshLambertMaterial({ color: 0x161311 });
+  const skin = new THREE.MeshLambertMaterial({ color: 0xc4a07a });
+  const hair = new THREE.MeshLambertMaterial({ color: 0x2a2118 });
+  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f5d86 });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x3c4654 });
+  const shoes = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
   const group = new THREE.Group();
   group.name = 'person';
   const torso = limbBox(0.36, 0.46, 0.18, shirt);
@@ -846,8 +885,8 @@ function applyQuality(level) {
   if (preset.shadows) {
     const mapSize = quality === 'high' ? 2048 : 1024;
     sun.shadow.mapSize.set(mapSize, mapSize);
-    sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.04;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.08;
     const shadowCam = sun.shadow.camera;
     shadowCam.left = -90;
     shadowCam.right = 90;
@@ -997,6 +1036,97 @@ function refreshVisited() {
   overview?.setVisited(text);
 }
 
+function closeFinale() {
+  finaleOpen = false;
+  const el = document.querySelector('#finale');
+  if (el) el.hidden = true;
+}
+
+function openFinale(snap) {
+  finaleOpen = true;
+  const el = document.querySelector('#finale');
+  if (!el) return;
+  el.hidden = false;
+  document.querySelector('#finale-text').textContent = `Skóre ${snap.score}. Splněno ${snap.completed} / ${snap.total}.`;
+  document.exitPointerLock();
+}
+
+function paintToast(toast) {
+  const box = document.querySelector('#toast');
+  if (!box) return;
+  if (!toast) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  document.querySelector('#toast-title').textContent = toast.title;
+  document.querySelector('#toast-text').textContent = toast.text;
+}
+
+function updateQuestHud(now) {
+  const panel = document.querySelector('#quest');
+  if (!panel || !game) return;
+  const snap = game.snapshot(now);
+  const playingGame = snap.active && !snap.finished;
+  panel.hidden = !playingGame || clean || photoMode;
+  paintToast(snap.active || snap.finished ? snap.toast : null);
+  if (!playingGame) {
+    if (tokenMark) tokenMark.visible = false;
+    return;
+  }
+  const task = snap.task;
+  const poi = snap.poi;
+  document.querySelector('#quest-kind').textContent = task ? game.kindLabel(task.kind) : 'Hotovo';
+  document.querySelector('#quest-title').textContent = task ? task.title : 'Pochůzka dokončena';
+  document.querySelector('#quest-hint').textContent = task ? task.hint : '';
+  document.querySelector('#quest-score').textContent = `Splněno ${snap.completed} / ${snap.total} · skóre ${snap.score}`;
+  const timer = document.querySelector('#quest-timer');
+  if (task?.kind === 'timed' && snap.remaining != null) {
+    timer.hidden = false;
+    timer.textContent = snap.remaining > 0 ? `Zbývá ${Math.ceil(snap.remaining)} s` : 'Čas vypršel, úkol jde ještě splnit';
+  } else timer.hidden = true;
+  const carry = document.querySelector('#quest-carry');
+  if (snap.carrying) {
+    carry.hidden = false;
+    carry.textContent = `Nesete: ${snap.carrying}`;
+  } else carry.hidden = true;
+  if (poi) {
+    const dx = poi.x - player.x;
+    const dz = poi.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    document.querySelector('#quest-dist').textContent = `${Math.round(dist)} m`;
+    const targetYaw = Math.atan2(-dx, -dz);
+    let rel = targetYaw - player.yaw;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    document.querySelector('#quest-arrow').style.transform = `rotate(${(-rel * 180) / Math.PI}deg)`;
+  } else document.querySelector('#quest-dist').textContent = '—';
+  if (tokenMark) {
+    const show = task && (task.kind === 'collect' || task.kind === 'deliver') && poi;
+    tokenMark.visible = Boolean(show);
+    if (show) {
+      const y = terrain.sample(poi.x, poi.z) + 1.15 + Math.sin(now / 240) * 0.12;
+      tokenMark.position.set(poi.x, y, poi.z);
+      tokenMark.rotation.y = now / 500;
+    }
+  }
+}
+
+function startGame(now = performance.now()) {
+  places?.cancelTour();
+  places?.cancelHunt();
+  closeFinale();
+  game?.start(now);
+  goHome();
+  updateQuestHud(now);
+}
+
+function stopGame() {
+  game?.stop();
+  closeFinale();
+  updateQuestHud(performance.now());
+}
+
 function refreshWalkHud(now) {
   if (!places || now - hudAt < 180) return;
   hudAt = now;
@@ -1017,12 +1147,25 @@ function refreshWalkHud(now) {
     statusEl.textContent = hunted.say;
     openPoi(hunted.poi, false);
   }
-  const goal = places.currentHunt()?.poi || places.currentStop();
+  if (game?.isActive()) {
+    const result = game.tick(player.x, player.z, now);
+    if (result.complete) {
+      statusEl.textContent = result.failSoft
+        ? `${result.complete.task.title} — čas vypršel, započítáno méně bodů.`
+        : `${result.complete.task.title} · +${result.complete.gained}`;
+      if (game.snapshot(now).finished) openFinale(game.snapshot(now));
+    }
+  }
+  updateQuestHud(now);
+  const gameGoal = game?.isActive() && !game.snapshot(now).finished ? game.currentGoal() : null;
+  const goal = gameGoal || places.currentHunt() || places.currentStop();
   if (goalMark) {
     goalMark.visible = Boolean(goal);
     if (goal) {
-      const y = terrain.sample(goal.poi.x, goal.poi.z) + 3.1 + Math.sin(now / 280) * 0.15;
-      goalMark.position.set(goal.poi.x, y, goal.poi.z);
+      const gx = gameGoal ? gameGoal.x : goal.poi.x;
+      const gz = gameGoal ? gameGoal.z : goal.poi.z;
+      const y = terrain.sample(gx, gz) + 3.1 + Math.sin(now / 280) * 0.15;
+      goalMark.position.set(gx, y, gz);
     }
   }
   const [lon, lat] = projector.toLonLat(player.x, player.z);
@@ -1053,7 +1196,7 @@ function setProgress(ratio, step) {
   statusEl.textContent = step;
 }
 
-function addGround(_texture, grid) {
+function addGround(texture, grid) {
   const { minX, maxX, minZ, maxZ } = projector;
   const cols = grid.width;
   const rows = grid.height;
@@ -1080,6 +1223,7 @@ function addGround(_texture, grid) {
   const on = (r, c) => r >= 0 && c >= 0 && r < cellRows && c < cellCols && refined[r * cellCols + c] === 1;
   const positions = [];
   const uvs = [];
+  const colors = [];
   const indices = [];
   const indexOf = new Map();
   const vert = (key, x, z, xn, zn) => {
@@ -1087,8 +1231,12 @@ function addGround(_texture, grid) {
     if (index == null) {
       index = positions.length / 3;
       indexOf.set(key, index);
-      positions.push(x, grid.sample(x, z), z);
-      uvs.push(x * 0.14, z * 0.14);
+      const y = grid.sample(x, z);
+      positions.push(x, y, z);
+      uvs.push(x * 0.46, z * 0.46);
+      const n = Math.sin(x * 0.041) * Math.cos(z * 0.037);
+      const hill = Math.min(1, Math.max(0, (y - 138) / 90));
+      colors.push(0.92 + n * 0.05 + hill * 0.03, 0.96 + n * 0.04, 0.78 + n * 0.03);
     }
     return index;
   };
@@ -1113,7 +1261,8 @@ function addGround(_texture, grid) {
       const p01 = corner(c, r + 1);
       const p11 = corner(c + 1, r + 1);
       if (!hot && !midN && !midS && !midW && !midE) {
-        indices.push(p00, p01, p10, p10, p01, p11);
+        // Front faces point up so the mirrored view lights the terrain from above.
+        indices.push(p00, p10, p01, p10, p11, p01);
         continue;
       }
       const boundary = [p00];
@@ -1126,12 +1275,13 @@ function addGround(_texture, grid) {
       if (midN) boundary.push(mid(`h:${c}:${r}`, c, r, c + 1, r));
       const [cx, cz, cu, cv] = at(c + 0.5, r + 0.5);
       const center = vert(`c:${c}:${r}`, cx, cz, cu, cv);
-      for (let i = 0; i < boundary.length; i++) indices.push(center, boundary[i], boundary[(i + 1) % boundary.length]);
+      for (let i = 0; i < boundary.length; i++) indices.push(center, boundary[(i + 1) % boundary.length], boundary[i]);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const normals = geometry.attributes.normal.array;
@@ -1140,14 +1290,35 @@ function addGround(_texture, grid) {
   if (up < 0) {
     for (let i = 0; i < normals.length; i++) normals[i] = -normals[i];
   }
-  groundMat = new THREE.MeshBasicMaterial({
-    color: GROUND_REST,
-    side: THREE.DoubleSide,
-    toneMapped: false,
+  if (texture) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+  }
+  groundMat = new THREE.MeshLambertMaterial({
+    color: texture ? 0xffffff : 0x6aaa48,
+    map: texture || null,
+    vertexColors: Boolean(texture),
+    side: THREE.FrontSide,
   });
+  if (texture) {
+    groundMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec4 sampledDiffuseColor = texture2D(map, vMapUv * 1.55);
+          vec4 sampledFar = texture2D(map, vMapUv * 0.38 + vec2(0.17, 0.11));
+          vec4 grassMix = mix(sampledDiffuseColor, sampledFar, 0.34);
+          diffuseColor *= grassMix;
+          diffuseColor.rgb *= 0.74 + grassMix.g * 0.5;
+        #endif`,
+      );
+    };
+    groundMat.customProgramCacheKey = () => 'usti-ground-grass-v4';
+  }
   const mesh = new THREE.Mesh(geometry, groundMat);
   mesh.name = 'ground';
-  mesh.userData.noShadow = true;
+  mesh.receiveShadow = true;
   view.add(mesh);
 }
 
@@ -1169,12 +1340,14 @@ async function loadTexture(file, onProgress) {
 
 let wantPlay = false;
 let wantTour = false;
+let wantGame = false;
 let built = false;
 let shotLook = shotParams.get('look') || '';
 
-function beginPlay(tour) {
+function beginPlay(tour, playGame = false) {
   wantPlay = true;
   wantTour = tour || wantTour;
+  wantGame = playGame || wantGame;
   if (!built) {
     document.querySelector('#loading').hidden = false;
     document.body.classList.add('is-loading');
@@ -1192,11 +1365,19 @@ function reveal() {
   resize();
   if (!localStorage.getItem('usti-help-seen')) openHelp();
   if (wantTour) {
+    game?.stop();
     places?.startTour();
     const stop = places?.currentStop();
     if (stop) spawnAtPoi(stop.poi);
     wantTour = false;
+    wantGame = false;
     intro = 0;
+  } else if (wantGame) {
+    startGame();
+    wantGame = false;
+    intro = shotMode ? 0 : 1;
+    camBack = shotMode ? 6.4 : 16.5;
+    if (!shotMode) player.pitch = -0.7;
   } else {
     intro = shotMode ? 0 : 1;
     camBack = shotMode ? 6.4 : 16.5;
@@ -1206,7 +1387,20 @@ function reveal() {
 }
 
 document.querySelector('#enter').addEventListener('click', () => beginPlay(false));
+document.querySelector('#game-start').addEventListener('click', () => beginPlay(false, true));
 document.querySelector('#tour-start').addEventListener('click', () => beginPlay(true));
+document.querySelector('#game-btn')?.addEventListener('click', () => {
+  startGame();
+  closeMenu();
+});
+document.querySelector('#restart-btn')?.addEventListener('click', () => {
+  startGame();
+  closeMenu();
+});
+document.querySelector('#finale-restart')?.addEventListener('click', () => startGame());
+document.querySelector('#finale-walk')?.addEventListener('click', () => {
+  stopGame();
+});
 document.querySelector('#about-btn').addEventListener('click', () => {
   const about = document.querySelector('#about');
   about.hidden = !about.hidden;
@@ -1242,6 +1436,7 @@ document.querySelector('#home-btn').addEventListener('click', () => {
   closeMenu();
 });
 document.querySelector('#tour-btn').addEventListener('click', () => {
+  game?.stop();
   places?.cancelHunt();
   places?.startTour();
   const stop = places?.currentStop();
@@ -1249,6 +1444,7 @@ document.querySelector('#tour-btn').addEventListener('click', () => {
   closeMenu();
 });
 document.querySelector('#hunt-btn')?.addEventListener('click', () => {
+  game?.stop();
   places?.cancelTour();
   const stop = places?.startHunt();
   if (stop) {
@@ -1412,14 +1608,15 @@ function frame(now) {
       clockEl.textContent = `${skyState.clock}${aqi}`;
       document.querySelector('#menu-clock').textContent = clockEl.textContent;
       if (groundMat) {
-        const shade = (1 - skyState.night * 0.22) * (skyState.wet ? 0.74 : 1);
-        groundMat.color.copy(GROUND_REST).multiplyScalar(shade);
+        const shade = (1 - skyState.night * 0.12) * (skyState.wet ? 0.78 : 1);
+        groundMat.color.setRGB(shade, shade, shade);
       }
       if (waterMat) {
-        waterMat.opacity = skyState.wet ? 0.86 : 0.72;
-        waterMat.color.set(skyState.wet ? 0x123f52 : 0x1a6d88);
-        waterMat.shininess = skyState.night > 0.45 ? 64 : 18;
-        waterMat.specular.set(skyState.night > 0.45 ? 0xd5eef6 : 0xb7dbe6);
+        waterMat.opacity = 1;
+        waterMat.color.set(skyState.wet ? 0x0c3648 : 0x0d3d52);
+        if (waterMat.shininess != null) waterMat.shininess = skyState.night > 0.45 ? 48 : 78;
+        if (waterMat.specular) waterMat.specular.set(skyState.night > 0.45 ? 0x6a90a0 : 0xb7d4de);
+        if (waterMat.emissive) waterMat.emissive.set(skyState.night > 0.45 ? 0x071820 : 0x062430);
       }
       if (lampMat) lampMat.emissiveIntensity = skyState.night > 0.4 ? 2.6 : 0.22;
       nightGlow.value = skyState.night > 0.32 ? 1.7 : 0;
@@ -1455,7 +1652,7 @@ function frame(now) {
     updateLabels(labels, camera, {
       maxDist: PRESETS[quality].labels,
       hide: clean || photoMode,
-      blockers: hudRects(['#title', '#where', '#clock', '#hint', '#actions', '#status', '#dock', '#touch', '#mini', '#credit']),
+      blockers: hudRects(['#title', '#where', '#clock', '#hint', '#actions', '#status', '#dock', '#touch', '#mini', '#credit', '#quest', '#toast']),
     });
   }
   if (overview && playing) {
@@ -1561,11 +1758,8 @@ async function boot() {
     detail = null;
   }
   terrain = makeTerrain(terrainGrid, projector, detail);
-  const grassTex = await loadPublicTexture('/textures/grass.jpg');
-  const pavingTex = await loadPublicTexture('/textures/paving.jpg');
-  const plazaTex = await loadPublicTexture('/textures/plaza.jpg');
-  const asphaltTex = await loadPublicTexture('/textures/asphalt.jpg');
-  addGround(null, terrain);
+  const sceneTex = makeSceneTextures();
+  addGround(sceneTex?.grass || null, terrain);
   setProgress(0.78, 'Sestavuji budovy…');
   const city = await buildCity(
     {
@@ -1576,10 +1770,15 @@ async function boot() {
       trees: loaded.trees,
       startHint: area.startHint,
       terrain,
-      asphaltMap: asphaltTex,
-      paveMap: pavingTex,
-      plazaMap: plazaTex,
-      grassMap: grassTex,
+      asphaltMap: sceneTex?.asphalt || null,
+      paveMap: sceneTex?.paving || null,
+      plazaMap: sceneTex?.plaza || null,
+      grassMap: sceneTex?.grass || null,
+      plasterMap: sceneTex?.plaster || null,
+      roofMap: sceneTex?.roof || null,
+      waterMap: sceneTex?.water || null,
+      barkMap: sceneTex?.bark || null,
+      leafMap: sceneTex?.leaf || null,
     },
     projector,
     {
@@ -1656,6 +1855,13 @@ async function boot() {
   goalMark.visible = false;
   goalMark.userData.noShadow = true;
   view.add(goalMark);
+  tokenMark = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    new THREE.MeshLambertMaterial({ color: 0xf0c14e, emissive: 0xc4922a, emissiveIntensity: 0.55 }),
+  );
+  tokenMark.visible = false;
+  tokenMark.userData.noShadow = true;
+  view.add(tokenMark);
   furniture = addStreetFurniture(
     view,
     loaded.furniture,
@@ -1680,13 +1886,34 @@ async function boot() {
   collision.rails = bridges.rails;
   collision.quayChains = city.quayChains || [];
   collision.waterY = city.waterY ?? 0.9;
-  const quayRibbon = placeQuayRibbon(view, city.quayChains, bridges.decks, terrain.sample.bind(terrain), city.waterY ?? 0.9);
+  const riverRings = (city.basins || []).filter((basin) => basin.river).map((basin) => basin.outer);
+  const quayMap = sceneTex?.paving || null;
+  if (quayMap) {
+    quayMap.wrapS = THREE.RepeatWrapping;
+    quayMap.wrapT = THREE.RepeatWrapping;
+    quayMap.anisotropy = 8;
+  }
+  const quayRibbon = placeQuayRibbon(
+    view,
+    city.quayChains,
+    bridges.decks,
+    terrain.sample.bind(terrain),
+    city.waterY ?? 0.9,
+    new THREE.MeshLambertMaterial({
+      color: quayMap ? 0xffffff : 0x9a9084,
+      map: quayMap,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
+    riverRings,
+    city.riverSurface ?? null,
+  );
+  sinkRiverChannel(view, riverRings, city.riverSurface ?? null);
   if (asphalt?.geometry) {
     seatRoadsToDecks(asphalt.geometry, bridges.decks);
   }
   collision.roadHeight = makeRoadHeightIndex([quayRibbon?.mesh?.geometry].filter(Boolean));
-  const waterObj = view.getObjectByName('water');
-  if (waterObj?.geometry) punchWaterUnderDecks(waterObj.geometry, bridges.decks, city.waterY ?? 0.9);
   cable = addCableCar(view, {
     aerialways: loaded.aerialways,
     projector,
@@ -1734,6 +1961,27 @@ async function boot() {
       return { ...item, x, z };
     });
   places = createPlaces({ pois, labelPoints: city.labelPoints, addresses });
+  game = createGame({ pois });
+  if (import.meta.env.DEV) {
+    api.game = () => game?.snapshot();
+    api.startGame = () => startGame();
+    api.places = () => places?.pois.map((poi) => ({
+      id: poi.id,
+      x: poi.x,
+      z: poi.z,
+      spawnLon: poi.spawnLon,
+      spawnLat: poi.spawnLat,
+      spawnYaw: poi.spawnYaw,
+      spawnPitch: poi.spawnPitch,
+    }));
+    api.clearWeather = () => {
+      weather = { temperature_2m: 12, weather_code: 0, cloud_cover: 4, rain: 0, wind_speed_10m: 4 };
+    };
+    api.setHour = (hours) => {
+      realClock = false;
+      hourShift = Number(hours) || 0;
+    };
+  }
   const bounds = { minX: projector.minX, maxX: projector.maxX, minZ: projector.minZ, maxZ: projector.maxZ };
   overview = createOverview({
     mini: document.querySelector('#mini'),
@@ -1745,7 +1993,10 @@ async function boot() {
     getWhere: () => places.whereText(player.x, player.z),
     getPois: () => places.pois.map((poi) => ({ ...poi, visited: places.visited.has(poi.id) })),
     getLabels: () => city.labelPoints,
-    getGoal: () => places.currentHunt()?.poi || places.currentStop()?.poi || null,
+    getGoal: () => {
+      if (game?.isActive() && !game.snapshot().finished) return game.currentGoal();
+      return places.currentHunt()?.poi || places.currentStop()?.poi || null;
+    },
     search: (query) => places.search(query),
     onTeleport: (x, z, poi) => {
       if (poi) spawnAtPoi(poi);
@@ -1765,7 +2016,7 @@ async function boot() {
       overview.setOpen(false);
     },
   });
-  daylight = createDaylight({ hemi, sun, sky, fog: scene.fog, scene, camera });
+  daylight = createDaylight({ hemi, sun, fill, sky, fog: scene.fog, scene, camera });
   const applyHash = () => {
     const hashed = readHash();
     shotLook = shotLookQuery === 'down' ? 'down' : shotLookQuery === 'join' ? 'join' : shotLookQuery === 'logo' ? 'logo' : '';

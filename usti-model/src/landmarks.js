@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { boxBlocker } from './furniture.js';
+import { makeSceneTextures, plasterMaterial } from './surfaces.js';
 
 function yawOf(outer) {
   let best = 0;
@@ -26,7 +27,8 @@ function addBox(group, mat, x, y, z, sx, sy, sz, yaw = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
   mesh.position.set(x, y, z);
   mesh.rotation.y = yaw;
-  mesh.userData.noShadow = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   group.add(mesh);
   return mesh;
 }
@@ -57,9 +59,10 @@ function addGableRoof(group, mat, x, y, z, w, h, d, yaw = 0) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   mesh.position.set(x, y, z);
   mesh.rotation.y = yaw;
-  mesh.userData.noShadow = true;
   group.add(mesh);
   return mesh;
 }
@@ -67,9 +70,11 @@ function addGableRoof(group, mat, x, y, z, w, h, d, yaw = 0) {
 function church(group, hero, opts) {
   const { x, z, y, outer } = hero;
   const yaw = yawOf(outer);
-  const brick = new THREE.MeshLambertMaterial({ color: opts.wall });
-  const roof = new THREE.MeshLambertMaterial({ color: opts.roof });
-  const stone = new THREE.MeshLambertMaterial({ color: opts.trim });
+  const tex = makeSceneTextures();
+  const brick = plasterMaterial(opts.wall, tex?.plaster);
+  const roof = new THREE.MeshLambertMaterial({ color: opts.roof, map: tex?.roof || null });
+  const stone = plasterMaterial(opts.trim, tex?.plaster);
+  const glass = new THREE.MeshLambertMaterial({ color: 0x2c4658, emissive: 0x14202a, emissiveIntensity: 0.15 });
   const naveW = opts.naveW;
   const naveL = opts.naveL;
   const naveH = opts.naveH;
@@ -77,18 +82,28 @@ function church(group, hero, opts) {
   const roofMesh = new THREE.Mesh(new THREE.ConeGeometry(Math.max(naveW, naveL) * 0.62, opts.roofH, 4), roof);
   roofMesh.rotation.y = yaw + Math.PI / 4;
   roofMesh.position.set(x, y + naveH + opts.roofH / 2, z);
-  roofMesh.userData.noShadow = true;
+  roofMesh.castShadow = true;
   group.add(roofMesh);
   const apse = new THREE.Mesh(new THREE.CylinderGeometry(naveW * 0.28, naveW * 0.28, naveH * 0.85, 8), brick);
   apse.position.set(x + Math.sin(yaw) * (naveL * 0.48), y + naveH * 0.42, z + Math.cos(yaw) * (naveL * 0.48));
-  apse.userData.noShadow = true;
+  apse.castShadow = true;
   group.add(apse);
+  const frame = plasterMaterial(opts.trim, tex?.plaster);
+  for (const side of [-1, 1]) {
+    for (let col = -2; col <= 2; col++) {
+      const wx = x + Math.cos(yaw) * (naveW * 0.52) * side + Math.sin(yaw) * col * 3.4;
+      const wz = z + Math.sin(yaw) * (naveW * 0.52) * side + Math.cos(yaw) * col * 3.4;
+      addBox(group, frame, wx, y + naveH * 0.52, wz, 0.16, 2.5, 1.35, yaw);
+      addBox(group, glass, wx + Math.cos(yaw) * 0.05 * side, y + naveH * 0.52, wz + Math.sin(yaw) * 0.05 * side, 0.1, 2.05, 1.05, yaw);
+    }
+  }
   const [tx, tz] = opts.lean ? northWestPoint(outer) : westPoint(outer);
   const tower = new THREE.Group();
   const shaftH = opts.towerH;
   const w = opts.towerW;
-  const plaster = new THREE.MeshLambertMaterial({ color: opts.wall });
+  const plaster = plasterMaterial(opts.wall, tex?.plaster);
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, w), plaster);
+  shaft.castShadow = true;
   shaft.position.y = shaftH / 2;
   tower.add(shaft);
   for (const t of [0.28, 0.52, 0.72]) {
@@ -126,7 +141,12 @@ function church(group, hero, opts) {
   tower.rotation.order = 'XYZ';
   tower.rotation.x = opts.lean || 0;
   tower.rotation.z = opts.lean ? Math.abs(opts.lean) : 0;
-  tower.userData.noShadow = true;
+  tower.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
   group.add(tower);
   if (opts.buttress) {
     for (const side of [-1, 1]) {

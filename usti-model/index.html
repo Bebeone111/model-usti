@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="Pěší 3D procházka centrem Ústí nad Labem. Budovy a ulice z OpenStreetMap, terén a letecký snímek ČÚZK." />
+    <meta name="description" content="Pěší 3D hra v centru Ústí nad Labem. České úkoly, budovy a ulice z OpenStreetMap, terén a letecký snímek ČÚZK." />
     <meta name="robots" content="index, follow" />
     <meta property="og:title" content="Model Ústí — centrum" />
     <meta property="og:description" content="Pěší 3D procházka centrem Ústí nad Labem podle OpenStreetMap a dat ČÚZK." />
@@ -24,6 +24,34 @@
       <p id="actions"></p>
       <p id="status" aria-live="polite">Načítám data…</p>
     </div>
+    <aside id="quest" hidden>
+      <p id="quest-kicker">Pochůzka</p>
+      <p id="quest-kind">Navštívit</p>
+      <h2 id="quest-title">Najděte šikmou věž</h2>
+      <p id="quest-hint"></p>
+      <div id="quest-nav">
+        <div id="quest-arrow" aria-hidden="true"></div>
+        <p id="quest-dist">—</p>
+      </div>
+      <p id="quest-score">Splněno 0 / 9 · skóre 0</p>
+      <p id="quest-timer" hidden></p>
+      <p id="quest-carry" hidden></p>
+    </aside>
+    <div id="toast" hidden role="status" aria-live="polite">
+      <strong id="toast-title"></strong>
+      <span id="toast-text"></span>
+    </div>
+    <section id="finale" hidden>
+      <div class="card">
+        <p class="eyebrow">Pochůzka centrem</p>
+        <h2>Hotovo</h2>
+        <p id="finale-text">Centrum jste prošli.</p>
+        <div class="row">
+          <button type="button" id="finale-restart">Hrát znovu</button>
+          <button type="button" id="finale-walk" class="ghost">Jen se projít</button>
+        </div>
+      </div>
+    </section>
     <div id="dock">
       <button type="button" id="open-map">Mapa</button>
       <button type="button" id="open-menu">Menu</button>
@@ -58,10 +86,11 @@
       <div class="card">
         <p class="eyebrow">Ústí nad Labem</p>
         <h1>Model Ústí — centrum</h1>
-        <p>Stylizovaná pěší procházka centrem. Domy, ulice a jména jsou z OpenStreetMap, terén a letecký snímek z ČÚZK.</p>
-        <p>Začíná se na Mírovém náměstí. Nic se neřídí, jen se chodí.</p>
+        <p>Krátká pěší hra v centru Ústí. Navštívíte památky, vyzvednete kávu a lístek a stihnete výstup na Větruši.</p>
+        <p>Domy, ulice a jména jsou z OpenStreetMap, terén a letecký snímek z ČÚZK. Začíná se na Mírovém náměstí.</p>
         <div class="row">
-          <button type="button" id="enter">Vstoupit</button>
+          <button type="button" id="game-start">Začít hru</button>
+          <button type="button" id="enter" class="ghost">Jen se projít</button>
           <button type="button" id="about-btn" class="ghost">O modelu</button>
           <button type="button" id="tour-start" class="ghost">Prohlídka</button>
         </div>
@@ -95,9 +124,11 @@
 
     <section id="help" hidden>
       <div class="card">
-        <h2>Jak se chodí</h2>
+        <h2>Jak se hraje a chodí</h2>
+        <p>Ve hře plníte české úkoly v pořadí. Šipka a značka vás vedou k cíli. Po splnění se další úkol spustí sám. Restart je v menu.</p>
         <div id="help-desktop">
           <ul class="keys">
+            <li><span class="chords">hra</span><span>dojděte k cíli, úkol se splní sám a naskočí další</span></li>
             <li><span class="chords"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>chůze, i bez zamčené myši</span></li>
             <li><span class="chords"><kbd>Shift</kbd></span><span>běh, asi dvojnásobek výchozí chůze</span></li>
             <li><span class="chords"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span><span>otáčení pohledu</span></li>
@@ -111,6 +142,7 @@
         </div>
         <div id="help-mobile">
           <ul class="keys">
+            <li>Ve hře jděte za šipkou. Úkol se splní, když dojdete k cíli, a hned naskočí další.</li>
             <li>Páčka vlevo chodí, tah po obrazu se rozhlíží.</li>
             <li>Posuvník je rychlost chůze. Tlačítko Rychle je asi dvojnásobek.</li>
             <li>Dva prsty mění odstup kamery. Na mapě dva prsty posouvají a přibližují.</li>
@@ -150,6 +182,8 @@
           <button type="button" id="sound-btn">Zapnout zvuk okolí</button>
           <button type="button" id="hud-btn">Skrýt HUD a popisky</button>
           <button type="button" id="photo-btn">Fotografický režim</button>
+          <button type="button" id="game-btn">Začít pochůzku</button>
+          <button type="button" id="restart-btn">Restartovat hru</button>
           <button type="button" id="tour-btn">Prohlídka centra</button>
           <button type="button" id="hunt-btn">Hon na místa</button>
           <button type="button" id="ride-btn">Svézt se</button>

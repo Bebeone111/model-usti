@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pointInRing } from './geom.js';
 
 const HALF = 5.7;
 const PARALLEL_M = 14;
@@ -229,10 +230,11 @@ function pad(positions, normals, origin, ux, uz, vx, vz, u0, u1, v0, v1, y) {
   pushTri(positions, normals, a, c, d);
 }
 
-function apron(positions, normals, decks) {
+function apron(positions, normals, decks, sample, riverSurface) {
   for (const deck of decks || []) {
     if (deck.name !== 'marian' && deck.name !== 'benes') continue;
     for (const end of deck.ends || []) {
+      if (Number.isFinite(riverSurface) && sample && sample(end.x, end.z) < riverSurface + 0.35) continue;
       const y = end.y;
       const tx = end.tx || 0;
       const tz = end.tz || 1;
@@ -244,13 +246,17 @@ function apron(positions, normals, decks) {
   }
 }
 
-export function placeQuayRibbon(group, chains, decks, sample, waterY, material) {
+function overRiver(x, z, rings) {
+  return (rings || []).some((ring) => pointInRing(x, z, ring));
+}
+
+export function placeQuayRibbon(group, chains, decks, sample, waterY, material, riverRings = [], riverSurface = null) {
   if (!chains?.length) return { mesh: null };
   const welded = weld(chains);
   extendToDecks(welded, decks);
   const positions = [];
   const normals = [];
-  apron(positions, normals, decks);
+  apron(positions, normals, decks, sample, riverSurface);
   for (const raw of welded) {
     const pts = densify(smooth(raw.pts), 3);
     if (pts.length < 2) continue;
@@ -258,6 +264,11 @@ export function placeQuayRibbon(group, chains, decks, sample, waterY, material) 
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
+      const mx = (a[0] + b[0]) / 2;
+      const mz = (a[1] + b[1]) / 2;
+      // Welded quay chains can jump the channel. Keep the ribbon on the bank.
+      const wet = (x, z) => Number.isFinite(riverSurface) && sample(x, z) < riverSurface - 0.04;
+      if (wet(mx, mz) || overRiver(mx, mz, riverRings) || overRiver(a[0], a[1], riverRings) || overRiver(b[0], b[1], riverRings)) continue;
       const dx = b[0] - a[0];
       const dz = b[1] - a[1];
       const len = Math.hypot(dx, dz) || 1;
@@ -267,6 +278,8 @@ export function placeQuayRibbon(group, chains, decks, sample, waterY, material) 
       const a1 = [a[0] - nx * HALF, ys[i], a[1] - nz * HALF];
       const b0 = [b[0] + nx * HALF, ys[i + 1], b[1] + nz * HALF];
       const b1 = [b[0] - nx * HALF, ys[i + 1], b[1] - nz * HALF];
+      if (wet(a0[0], a0[2]) || wet(a1[0], a1[2]) || wet(b0[0], b0[2]) || wet(b1[0], b1[2])) continue;
+      if (overRiver(a0[0], a0[2], riverRings) && overRiver(a1[0], a1[2], riverRings)) continue;
       pushTri(positions, normals, a0, b0, b1);
       pushTri(positions, normals, a0, b1, a1);
     }
@@ -275,13 +288,16 @@ export function placeQuayRibbon(group, chains, decks, sample, waterY, material) 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  const uvs = [];
+  for (let i = 0; i < positions.length; i += 3) uvs.push(positions[i] * 0.28, positions[i + 2] * 0.28);
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   const mesh = new THREE.Mesh(
     geometry,
-    material || new THREE.MeshLambertMaterial({ color: 0x3a414c, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
+    material || new THREE.MeshLambertMaterial({ color: 0x8d8478, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }),
   );
   mesh.name = 'quay-ribbon';
   mesh.renderOrder = 3;
-  mesh.userData.noShadow = true;
+  mesh.receiveShadow = true;
   group.add(mesh);
   return { mesh };
 }

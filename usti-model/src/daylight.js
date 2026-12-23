@@ -69,7 +69,7 @@ export async function fetchWeather() {
   return json.current || null;
 }
 
-export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
+export function createDaylight({ hemi, sun, fill, sky, fog, scene, camera }) {
   let season = 'auto';
   let fireworksOn = false;
   const starsGeo = new THREE.BufferGeometry();
@@ -136,24 +136,31 @@ export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
     const y = Math.sin(lightElev);
     const z = -Math.cos(az) * Math.cos(lightElev);
     if (sun.parent && sun.target.parent !== sun.parent) sun.parent.add(sun.target);
-    sun.position.set(player.x + x * 90, player.y + y * 90, player.z + z * 90);
-    sun.target.position.set(player.x, player.y, player.z);
+    // Scene space is X-mirrored relative to the walk coordinates.
+    sun.position.set(-(player.x + x * 90), player.y + y * 90, player.z + z * 90);
+    sun.target.position.set(-player.x, player.y, player.z);
     sun.target.updateMatrixWorld();
-    // High-key midday sun with soft fill — readable streets, short grounded shadows.
-    sun.intensity = 0.28 + sunAmt * (wet ? 0.95 : 1.48);
-    sun.color.set(sunAmt > 0.55 ? 0xfff2d6 : wet ? 0xe8eef4 : 0xffe0b8);
-    hemi.intensity = 0.38 + sunAmt * 0.72;
-    hemi.color.set(sunAmt > 0.45 ? 0xfff1dd : 0x9eb4d2);
-    hemi.groundColor.set(sunAmt > 0.45 ? 0x6f8f5c : 0x3a4658);
+    // Strong sun and a low sky fill so facades, streets, and cast shadows stay readable.
+    sun.intensity = 0.72 + sunAmt * (wet ? 1.35 : 2.85);
+    sun.color.set(sunAmt > 0.55 ? 0xfff1cc : wet ? 0xe8eef4 : 0xffe0b8);
+    hemi.intensity = 0.42 + sunAmt * 0.18;
+    hemi.color.set(sunAmt > 0.45 ? 0xd4e4f4 : 0xb7c6dc);
+    hemi.groundColor.set(sunAmt > 0.45 ? 0x5a7048 : 0x4a5564);
+    if (fill) {
+      fill.position.set(-(player.x - x * 70), player.y + 36, player.z - z * 70);
+      fill.intensity = 0.2 + sunAmt * 0.12;
+    }
     sky.material.uniforms.night.value = night;
     sky.material.uniforms.cloud.value = Math.max(cloud, wet ? 0.72 : 0);
+    if (sky.material.uniforms.sunDir) sky.material.uniforms.sunDir.value.set(x, y, z);
+    if (sky.material.uniforms.time) sky.material.uniforms.time.value = performance.now() * 0.001;
     if (sky.material.uniforms.season) {
       sky.material.uniforms.season.value = seasonNow === 'autumn' ? 0.55 : seasonNow === 'winter' ? 0.25 : seasonNow === 'spring' ? 0.15 : 0;
     }
-    const fogColor = new THREE.Color(wet ? 0xb8c6d0 : 0xc8dceb).lerp(new THREE.Color(0x1a2740), night * 0.82);
+    const fogColor = new THREE.Color(wet ? 0xb8c6d0 : 0xb7d0e4).lerp(new THREE.Color(0x1a2740), night * 0.82);
     fog.color.copy(fogColor);
-    fog.near = 140 - cloud * 50 - (wet ? 40 : 0);
-    fog.far = 1650 - cloud * 420 - night * 380 - (wet ? 180 : 0);
+    fog.near = 150 - cloud * 28 - (wet ? 24 : 0);
+    fog.far = 1480 - cloud * 280 - night * 280 - (wet ? 140 : 0);
     sky.position.set(player.x, player.y, player.z);
     const phrase = weatherPhrase(weather?.weather_code);
     const temp = Number.isFinite(weather?.temperature_2m) ? ` · ${Math.round(weather.temperature_2m)} °C` : '';
