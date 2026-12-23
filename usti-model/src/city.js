@@ -1487,8 +1487,23 @@ export async function buildCity(data, projector, hooks = {}) {
     });
   }
   const riverY = riverHeights.length ? Math.min(...riverHeights) : 0.85;
+  const riverBeds = [];
   for (const basin of basins) {
-    if (basin.river) basin.y = riverY;
+    if (!basin.river) continue;
+    const bounds = polygonBounds([basin.outer]);
+    for (let x = bounds.minX; x <= bounds.maxX; x += 18) {
+      for (let z = bounds.minZ; z <= bounds.maxZ; z += 18) {
+        if (!pointInRing(x, z, basin.outer)) continue;
+        riverBeds.push(sample(x, z));
+      }
+    }
+  }
+  riverBeds.sort((a, b) => a - b);
+  const bedHigh = riverBeds.length ? riverBeds[Math.min(riverBeds.length - 1, Math.floor(riverBeds.length * 0.97))] : riverY;
+  // Keep the sheet above the channel bed and below the riverside park.
+  const riverSurface = Math.max(riverY + 0.62, Math.min(bedHigh + 0.2, 1.72));
+  for (const basin of basins) {
+    basin.y = basin.river ? riverSurface : basin.y + 0.9;
     const holes = basin.holes;
     const flat = triangulate(
       densify(basin.outer.concat([basin.outer[0]]), 28).slice(0, -1),
@@ -1520,6 +1535,43 @@ export async function buildCity(data, projector, hooks = {}) {
       kind: 'water',
       ...bounds,
     });
+  }
+  const riverRings = basins.filter((basin) => basin.river).map((basin) => basin.outer);
+  if (riverRings.length) {
+    const nearRiver = (x, z, reach) => riverRings.some((ring) => {
+      if (pointInRing(x, z, ring)) return true;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        if (distPointSeg(x, z, a[0], a[1], b[0], b[1]) < reach) return true;
+      }
+      return false;
+    });
+    const positions = [];
+    const normals = [];
+    const step = 8;
+    const [minX, minZ, maxX, maxZ] = box;
+    for (let x = minX; x < maxX; x += step) {
+      for (let z = minZ; z < maxZ; z += step) {
+        const cx = x + step * 0.5;
+        const cz = z + step * 0.5;
+        // Basin meshes already cover the OSM river. Fill only the dry channel beside them.
+        if (riverRings.some((ring) => pointInRing(cx, cz, ring))) continue;
+        if (sample(cx, cz) > riverSurface - 0.22 || !nearRiver(cx, cz, 28)) continue;
+        const corners = [[x, z], [x + step, z], [x + step, z + step], [x, z + step]];
+        if (corners.some(([px, pz]) => sample(px, pz) > riverSurface + 0.06)) continue;
+        const y = riverSurface;
+        positions.push(
+          x, y, z, x + step, y, z, x + step, y, z + step,
+          x, y, z, x + step, y, z + step, x, y, z + step,
+        );
+        for (let k = 0; k < 6; k++) normals.push(0, 1, 0);
+      }
+    }
+    if (positions.length) {
+      waterParts.push({ positions, normals });
+      stats.water += 1;
+    }
   }
 
   const areaLabels = [];
@@ -1677,16 +1729,16 @@ export async function buildCity(data, projector, hooks = {}) {
     waterMaterial = new THREE.MeshPhongMaterial({
       color: 0x2a86a4,
       specular: 0xd5eef6,
-      shininess: 42,
+      shininess: 48,
       emissive: 0x0c3a4c,
-      emissiveIntensity: 0.38,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
+      emissiveIntensity: 0.28,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
       side: THREE.DoubleSide,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     waterMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = { value: 0 };
@@ -1703,13 +1755,13 @@ export async function buildCity(data, projector, hooks = {}) {
           float spark = 0.5 + 0.5 * sin(vWorld.x * 0.07 + vWorld.z * 0.05 + uTime * 0.55);
           spark *= 0.5 + 0.5 * sin(vWorld.x * 0.028 - vWorld.z * 0.04);
           reflectedLight.indirectSpecular += vec3(0.12, 0.18, 0.2) * spark * (0.32 + uNight * 0.5);
-          reflectedLight.indirectDiffuse += vec3(0.05, 0.11, 0.13);`,
+          reflectedLight.indirectDiffuse += vec3(0.04, 0.1, 0.12);`,
         );
     };
-    waterMaterial.customProgramCacheKey = () => 'usti-water-flat-v3';
+    waterMaterial.customProgramCacheKey = () => 'usti-water-flat-v4';
     const waterObject = new THREE.Mesh(waterMesh, waterMaterial);
     waterObject.name = 'water';
-    waterObject.renderOrder = 0;
+    waterObject.renderOrder = 2;
     waterObject.userData.noShadow = true;
     group.add(waterObject);
   }
@@ -1762,6 +1814,7 @@ export async function buildCity(data, projector, hooks = {}) {
     trees,
     waterMaterial,
     waterY: riverY,
+    riverSurface,
     basins,
     heroes,
     centerlines: roads.centerlines,
@@ -1929,6 +1982,29 @@ export function walkHeight(collision, x, z, ground) {
 
 export function sinkGround() {
   // Walk sits on the DMR street envelope. Water is a separate flat plane.
+}
+
+export function sinkRiverChannel(root, rings, surface) {
+  if (!root || !rings?.length || !Number.isFinite(surface)) return;
+  const names = new Set(['ground', 'parks', 'plaza', 'sidewalk', 'asphalt', 'curb', 'markings', 'quay-ribbon']);
+  root.traverse((obj) => {
+    if (!obj.isMesh || !names.has(obj.name) || !obj.geometry?.attributes?.position) return;
+    const pos = obj.geometry.attributes.position;
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > surface + 0.55) continue;
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      if (!rings.some((ring) => pointInRing(x, z, ring))) continue;
+      const next = Math.min(y, surface - 0.38);
+      if (next < y - 0.01) {
+        pos.setY(i, next);
+        changed = true;
+      }
+    }
+    if (changed) pos.needsUpdate = true;
+  });
 }
 
 function seatY(x, z, y, collision, basins) {

@@ -136,13 +136,14 @@ export function createDaylight({ hemi, sun, sky, fog, scene, camera }) {
     const y = Math.sin(lightElev);
     const z = -Math.cos(az) * Math.cos(lightElev);
     if (sun.parent && sun.target.parent !== sun.parent) sun.parent.add(sun.target);
-    sun.position.set(player.x + x * 90, player.y + y * 90, player.z + z * 90);
-    sun.target.position.set(player.x, player.y, player.z);
+    // Scene space is X-mirrored relative to the walk coordinates.
+    sun.position.set(-(player.x + x * 90), player.y + y * 90, player.z + z * 90);
+    sun.target.position.set(-player.x, player.y, player.z);
     sun.target.updateMatrixWorld();
-    // High-key midday sun with soft fill — readable streets, short grounded shadows.
-    sun.intensity = 0.48 + sunAmt * (wet ? 1.08 : 1.68);
+    // Directional sun with a lower fill so facades and street shadows stay readable.
+    sun.intensity = 0.7 + sunAmt * (wet ? 0.95 : 1.55);
     sun.color.set(sunAmt > 0.55 ? 0xfff4dc : wet ? 0xe8eef4 : 0xffe0b8);
-    hemi.intensity = 0.62 + sunAmt * 0.72;
+    hemi.intensity = 0.7 + sunAmt * 0.48;
     hemi.color.set(sunAmt > 0.45 ? 0xfff1dd : 0xb7c6dc);
     hemi.groundColor.set(sunAmt > 0.45 ? 0x6f8f5c : 0x4a5564);
     sky.material.uniforms.night.value = night;

@@ -8,13 +8,13 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import area from '../area.config.json';
 import { clipPolyline, makeProjector } from './geom.js';
 import { makeTerrain, terrainDetailFromBin, terrainFromBin } from './terrain.js';
-import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, walkBlocked, walkHeight } from './city.js';
+import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, sinkRiverChannel, walkBlocked, walkHeight } from './city.js';
 import { fetchBytes, fileLabel, loadOptionalJson, parseJson } from './load.js';
 import { hudRects, updateLabels } from './labels.js';
 import { collectMapGeometry, createOverview } from './overview.js';
 import { createPlaces } from './places.js';
 import { addJednoUstiMark, addStreetFurniture, addTrolleys } from './furniture.js';
-import { addSignatureBridges, nearestWalkDeck, punchWaterUnderDecks, seatRoadsToDecks } from './bridges.js';
+import { addSignatureBridges, nearestWalkDeck, seatRoadsToDecks } from './bridges.js';
 import { placeQuayRibbon } from './quay.js';
 import { addHeroBuildings } from './landmarks.js';
 import { addCableCar } from './cable.js';
@@ -94,8 +94,10 @@ view.name = 'view';
 view.scale.x = -1;
 scene.add(view);
 const sun = new THREE.DirectionalLight(0xfff2d6, 1.72);
-sun.position.set(460, 780, 240);
-view.add(sun);
+sun.position.set(-460, 780, 240);
+// Lights stay in scene space. The view group mirrors X, and a mirrored light breaks the shadow camera.
+scene.add(sun);
+scene.add(sun.target);
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(5200, 28, 18),
@@ -106,8 +108,8 @@ const sky = new THREE.Mesh(
     toneMapped: false,
     uniforms: {
       // Pale midday blue with bleached horizon — readable, not postcard-saturated.
-      top: { value: new THREE.Color(0x5b9fd0) },
-      horizon: { value: new THREE.Color(0xe4edf4) },
+      top: { value: new THREE.Color(0x3d86c6) },
+      horizon: { value: new THREE.Color(0xd7e6f2) },
       cloud: { value: 0 },
       night: { value: 0 },
       season: { value: 0 },
@@ -151,13 +153,13 @@ const sky = new THREE.Mesh(
         vec3 n = normalize(vPos);
         float h = n.y;
         float t = smoothstep(-0.02, 0.55, h);
-        float haze = 1.0 - smoothstep(0.0, 0.22, h);
+        float haze = 1.0 - smoothstep(0.0, 0.18, h);
         vec3 day = mix(horizon, top, t);
-        day = mix(day, horizon * 1.02, haze * 0.42);
+        day = mix(day, horizon, haze * 0.28);
         vec2 cuv = n.xz / max(0.18, n.y + 0.35) + vec2(time * 0.004, time * 0.002);
         float clouds = noise(cuv * 2.4) * 0.55 + noise(cuv * 5.1) * 0.3 + noise(cuv * 11.0) * 0.15;
-        float puff = smoothstep(0.48, 0.74, clouds) * smoothstep(0.02, 0.28, h);
-        day = mix(day, vec3(0.90, 0.93, 0.96), puff * (0.18 + cloud * 0.38));
+        float puff = smoothstep(0.40, 0.66, clouds) * smoothstep(0.04, 0.32, h);
+        day = mix(day, vec3(0.96, 0.97, 0.99), puff * (0.46 + cloud * 0.34));
         float veil = 0.82 + 0.08 * n.y;
         vec3 overcast = vec3(0.72, 0.76, 0.80) * veil;
         day = mix(day, overcast, cloud * (1.0 - t * 0.28));
@@ -204,7 +206,7 @@ const WALK_MAX = 16;
 const person = makePerson();
 const blob = new THREE.Mesh(
   new THREE.CircleGeometry(0.38, 14),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
 );
 blob.rotation.x = -Math.PI / 2;
 person.scale.x = -1;
@@ -1581,9 +1583,9 @@ function frame(now) {
         groundMat.color.setRGB(shade, shade, shade);
       }
       if (waterMat) {
-        waterMat.opacity = skyState.wet ? 0.88 : 0.8;
+        waterMat.opacity = 1;
         waterMat.color.set(skyState.wet ? 0x1d6a82 : 0x2a86a4);
-        if (waterMat.shininess != null) waterMat.shininess = skyState.night > 0.45 ? 64 : 42;
+        if (waterMat.shininess != null) waterMat.shininess = skyState.night > 0.45 ? 64 : 48;
         if (waterMat.specular) waterMat.specular.set(skyState.night > 0.45 ? 0xd5eef6 : 0xd7f1f8);
         if (waterMat.emissive) waterMat.emissive.set(skyState.night > 0.45 ? 0x071820 : 0x0c3a4c);
       }
@@ -1853,13 +1855,22 @@ async function boot() {
   collision.rails = bridges.rails;
   collision.quayChains = city.quayChains || [];
   collision.waterY = city.waterY ?? 0.9;
-  const quayRibbon = placeQuayRibbon(view, city.quayChains, bridges.decks, terrain.sample.bind(terrain), city.waterY ?? 0.9);
+  const riverRings = (city.basins || []).filter((basin) => basin.river).map((basin) => basin.outer);
+  const quayRibbon = placeQuayRibbon(
+    view,
+    city.quayChains,
+    bridges.decks,
+    terrain.sample.bind(terrain),
+    city.waterY ?? 0.9,
+    null,
+    riverRings,
+    city.riverSurface ?? null,
+  );
+  sinkRiverChannel(view, riverRings, city.riverSurface ?? null);
   if (asphalt?.geometry) {
     seatRoadsToDecks(asphalt.geometry, bridges.decks);
   }
   collision.roadHeight = makeRoadHeightIndex([quayRibbon?.mesh?.geometry].filter(Boolean));
-  const waterObj = view.getObjectByName('water');
-  if (waterObj?.geometry) punchWaterUnderDecks(waterObj.geometry, bridges.decks, city.waterY ?? 0.9);
   cable = addCableCar(view, {
     aerialways: loaded.aerialways,
     projector,
