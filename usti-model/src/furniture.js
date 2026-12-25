@@ -142,6 +142,26 @@ export function addStreetFurniture(group, collection, projector, sample, highway
       lamps.push({ x: square[0] + dx, z: square[1] + dz, y: sample(square[0] + dx, square[1] + dz), rot: 0, name: '' });
     }
   }
+  const squareTrees = [];
+  for (const [dx, dz, scale] of [
+    [-20, -18, 1.12],
+    [-8, -22, 1.02],
+    [6, -20, 1.16],
+    [18, -16, 1.0],
+    [22, -6, 1.08],
+    [-24, -8, 0.96],
+    [-16, 8, 1.04],
+    [4, 10, 1.1],
+    [16, 6, 0.98],
+    [-6, -6, 1.06],
+    [10, -8, 1.0],
+  ]) {
+    const x = square[0] + dx;
+    const z = square[1] + dz;
+    if (!inside(projector, x, z)) continue;
+    squareTrees.push({ x, z, y: sample(x, z), rot: unit(x, z, 51) * Math.PI * 2, scale });
+    benches.push({ x: x + 2.4, z: z + 0.6, y: sample(x + 2.4, z + 0.6), rot: unit(x, z, 52) * Math.PI });
+  }
   // Fill sparse OSM lamps: rhythmic poles along carriageways (~32 m).
   const lampClaim = new Set();
   const claimLamp = (x, z) => {
@@ -303,6 +323,46 @@ export function addStreetFurniture(group, collection, projector, sample, highway
   if (carDetail) meshes.push(carDetail);
   if (carGlass) meshes.push(carGlass);
   if (carLamps) meshes.push(carLamps);
+  if (squareTrees.length) {
+    const trunk = new THREE.CylinderGeometry(0.16, 0.22, 2.6, 8);
+    trunk.translate(0, 1.3, 0);
+    const canopy = new THREE.IcosahedronGeometry(1.35, 1);
+    canopy.scale(1.2, 0.78, 1.1);
+    canopy.translate(0.15, 3.45, -0.1);
+    const canopyB = new THREE.IcosahedronGeometry(0.95, 1);
+    canopyB.scale(1.05, 0.8, 1);
+    canopyB.translate(-0.55, 3.95, 0.25);
+    const canopyMerged = mergeGeometries([canopy, canopyB], false);
+    meshes.push(instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 0.9 }), squareTrees, (dummy, point) => {
+      dummy.position.set(point.x, point.y, point.z);
+      dummy.rotation.set(0, point.rot, 0);
+      dummy.scale.set(point.scale, point.scale, point.scale);
+    }));
+    meshes.push(instanced(canopyMerged, new THREE.MeshStandardMaterial({ color: 0x3f6a38, roughness: 0.86 }), squareTrees, (dummy, point) => {
+      dummy.position.set(point.x, point.y, point.z);
+      dummy.rotation.set(0, point.rot, 0);
+      dummy.scale.set(point.scale * 1.05, point.scale * 0.92, point.scale);
+    }));
+    const fountainSpots = [[-6, 2], [7, -3], [0, 12], [-12, -4], [14, 8]].map(([dx, dz]) => {
+      const x = square[0] + dx;
+      const z = square[1] + dz;
+      return { x, z, y: sample(x, z) };
+    });
+    const ring = new THREE.TorusGeometry(1.15, 0.08, 8, 20);
+    ring.rotateX(Math.PI / 2);
+    const water = new THREE.CircleGeometry(1.05, 20);
+    water.rotateX(-Math.PI / 2);
+    meshes.push(instanced(ring, new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.55, metalness: 0.2 }), fountainSpots, (dummy, point) => {
+      dummy.position.set(point.x, point.y + 0.08, point.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+    }));
+    meshes.push(instanced(water, new THREE.MeshStandardMaterial({ color: 0x3d6d82, roughness: 0.12, metalness: 0.35 }), fountainSpots, (dummy, point) => {
+      dummy.position.set(point.x, point.y + 0.05, point.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+    }));
+  }
   const zebra = instanced(
     stripeGeometry(),
     new THREE.MeshBasicMaterial({

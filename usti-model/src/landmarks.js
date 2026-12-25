@@ -264,21 +264,159 @@ function gableRoof(group, hero, color) {
   group.add(mesh);
 }
 
-function cathedral(group, hero) {
-  const hit = squareishTower(group, hero, {
-    wall: 0xc4b08e,
-    roof: 0x3a4a44,
-    trim: 0xe4d3b8,
-    towerH: 48,
-    towerW: 9.6,
-    spire: 16,
-    lean: -0.078,
-    gallery: true,
-    buttress: true,
-    portal: true,
-    naveButtress: true,
-    anchor: squareFacingCorner,
+function signBoard(text, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f3f5f7';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.fillStyle = '#2a3138';
+  ctx.font = '700 62px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 68);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.46, metalness: 0.08 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
+  mesh.userData.noShadow = true;
+  return mesh;
+}
+
+function leaningChurchTower(group, hero) {
+  const { y, outer, top } = hero;
+  const plaster = std(0xe7d7b4, 0.78, 0.03);
+  const stone = std(0xd9cbb4, 0.7, 0.05);
+  const quoin = std(0xcfc0a6, 0.74, 0.04);
+  const copper = new THREE.MeshStandardMaterial({ color: 0x3f6d5c, roughness: 0.38, metalness: 0.42, side: THREE.DoubleSide });
+  const glass = glassMat(0x152430);
+  const [tx, tz] = squareFacingCorner(outer);
+  const tower = new THREE.Group();
+  const shaftH = 46;
+  const w = 10.4;
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, w), plaster);
+  shaft.position.y = shaftH / 2;
+  tower.add(shaft);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w * 1.18, 2.8, w * 1.18), stone);
+  plinth.position.y = 1.4;
+  tower.add(plinth);
+  for (const t of [0.22, 0.42, 0.62, 0.8]) {
+    const course = new THREE.Mesh(new THREE.BoxGeometry(w * 1.08, 0.38, w * 1.08), stone);
+    course.position.y = shaftH * t;
+    tower.add(course);
+  }
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    for (let i = 0; i < 9; i++) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 1.15), quoin);
+      block.position.set(sx * w * 0.5, 2.2 + i * 4.6, sz * w * 0.5);
+      tower.add(block);
+    }
+    const butt = new THREE.Mesh(new THREE.BoxGeometry(1.35, shaftH * 0.62, 1.35), stone);
+    butt.position.set(sx * w * 0.56, shaftH * 0.31, sz * w * 0.56);
+    tower.add(butt);
+  }
+  for (const face of [0, 1, 2, 3]) {
+    const ang = (face * Math.PI) / 2;
+    for (const hy of [0.34, 0.54, 0.74]) {
+      const tall = hy > 0.66 ? 7.4 : 6.2;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(w * 0.4, tall + 1.1, 0.22), stone);
+      frame.position.set(Math.sin(ang) * (w * 0.51), shaftH * hy, Math.cos(ang) * (w * 0.51));
+      frame.rotation.y = ang;
+      tower.add(frame);
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(w * 0.26, tall, 0.16), glass);
+      slit.position.set(Math.sin(ang) * (w * 0.53), shaftH * hy - 0.15, Math.cos(ang) * (w * 0.53));
+      slit.rotation.y = ang;
+      tower.add(slit);
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.14, w * 0.14, 0.18, 14, 1, false, 0, Math.PI), glass);
+      arch.rotation.z = Math.PI / 2;
+      arch.rotation.y = ang;
+      arch.position.set(Math.sin(ang) * (w * 0.54), shaftH * hy + tall * 0.46, Math.cos(ang) * (w * 0.54));
+      tower.add(arch);
+    }
+  }
+  const belfryH = 8.4;
+  const belfry = new THREE.Mesh(new THREE.BoxGeometry(w * 1.16, belfryH, w * 1.16), plaster);
+  belfry.position.y = shaftH + belfryH / 2;
+  tower.add(belfry);
+  for (const face of [0, 1, 2, 3]) {
+    const ang = (face * Math.PI) / 2;
+    for (const ox of [-0.22, 0.22]) {
+      const hole = new THREE.Mesh(new THREE.BoxGeometry(w * 0.18, 5.2, 0.16), glass);
+      hole.position.set(
+        Math.sin(ang) * w * 0.6 + Math.cos(ang) * ox * w,
+        shaftH + belfryH * 0.5,
+        Math.cos(ang) * w * 0.6 - Math.sin(ang) * ox * w,
+      );
+      hole.rotation.y = ang;
+      tower.add(hole);
+    }
+  }
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(w * 1.32, 0.55, w * 1.32), stone);
+  cornice.position.y = shaftH + belfryH + 0.2;
+  tower.add(cornice);
+  const spireH = 20;
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(w * 0.72, spireH, 8), copper);
+  spire.position.y = shaftH + belfryH + spireH / 2;
+  tower.add(spire);
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ]) {
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.55, 2.4, 8), plaster);
+    drum.position.set(sx * w * 0.52, shaftH + belfryH + 1.1, sz * w * 0.52);
+    tower.add(drum);
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(0.52, 4.2, 8), copper);
+    pin.position.set(sx * w * 0.52, shaftH + belfryH + 4.2, sz * w * 0.52);
+    tower.add(pin);
+  }
+  tower.position.set(tx, y, tz);
+  tower.rotation.order = 'XYZ';
+  tower.rotation.x = -0.052;
+  tower.rotation.z = 0.012;
+  tower.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
   });
+  group.add(tower);
+
+  const edge = longestEdge(outer);
+  const mx = (edge.a[0] + edge.b[0]) / 2;
+  const mz = (edge.a[1] + edge.b[1]) / 2;
+  addBox(group, stone, mx + edge.nx * 0.42, y + 3.4, mz + edge.nz * 0.42, 5.2, 6.8, 0.55, edge.yaw);
+  addBox(group, std(0x2a221c, 0.55, 0.08), mx + edge.nx * 0.58, y + 2.45, mz + edge.nz * 0.58, 2.1, 4.1, 0.18, edge.yaw);
+  const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.16, 18), glass);
+  rose.rotation.x = Math.PI / 2;
+  rose.rotation.y = edge.yaw;
+  rose.position.set(mx + edge.nx * 0.5, y + 5.7, mz + edge.nz * 0.5);
+  group.add(rose);
+
+  const wallH = top || 28;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i];
+    const b = outer[(i + 1) % outer.length];
+    const face = outwardFace(a, b, hero.x, hero.z);
+    if (face.len < 10) continue;
+    const count = Math.max(2, Math.floor(face.len / 6.4));
+    for (let k = 1; k < count; k++) {
+      const t = k / count;
+      addBox(group, stone, a[0] + face.dx * t + face.nx * 0.55, y + wallH * 0.38, a[1] + face.dz * t + face.nz * 0.55, 0.9, wallH * 0.74, 1.4, face.yaw);
+    }
+  }
+  return boxBlocker(tx, tz, w * 0.62, w * 0.62, y + shaftH + 10);
+}
+
+function cathedral(group, hero) {
+  const hit = leaningChurchTower(group, hero);
   gableRoof(group, hero, 0x3d4a46);
   const { y, outer, top } = hero;
   const stone = std(0xd9c7ae, 0.78, 0.03);
@@ -445,59 +583,94 @@ function edgeFacing(outer, tx, tz) {
 function zdar(group, hero) {
   const { y, outer, top } = hero;
   const edge = edgeFacing(outer, hero.x, hero.z - 80);
-  const glass = glassMat(0x142833);
-  const white = std(0xf3f5f7, 0.38, 0.16);
+  const glass = glassMat(0x4a6574);
+  const white = std(0xf2f4f6, 0.42, 0.12);
+  const panel = std(0xe4e8eb, 0.5, 0.1);
+  const stone = std(0x6d675e, 0.78, 0.06);
   const metal = std(0xb7c0c6, 0.28, 0.62);
-  const h = Math.max(14, top || 15);
+  const orange = std(0xd9842a, 0.62, 0.04);
+  const h = Math.max(16, top || 18);
   const floors = 5;
-  const floorH = h / floors;
+  const floorH = (h - 4.2) / floors;
   for (let i = 0; i < outer.length; i++) {
     const a = outer[i];
     const b = outer[(i + 1) % outer.length];
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
-    if (len < 9) continue;
+    if (len < 3.2) continue;
     const nx = dz / len;
     const nz = -dx / len;
     const yaw = wallYaw(dx, dz);
     const mx = (a[0] + b[0]) / 2;
     const mz = (a[1] + b[1]) / 2;
-    addBox(group, glass, mx + nx * 0.08, y + 1.7, mz + nz * 0.08, Math.max(4, len - 1.4), 3.1, 0.16, yaw);
-    addBox(group, white, mx + nx * 0.18, y + 3.45, mz + nz * 0.18, len + 0.2, 0.28, 0.34, yaw);
+    addBox(group, white, mx + nx * 0.28, y + h * 0.5, mz + nz * 0.28, len + 0.35, h, 0.42, yaw);
+    addBox(group, stone, mx + nx * 0.42, y + 0.55, mz + nz * 0.42, len + 0.2, 1.1, 0.28, yaw);
+    addBox(group, glass, mx + nx * 0.5, y + 2.35, mz + nz * 0.5, Math.max(2.4, len - 1.1), 2.7, 0.1, yaw);
     for (let floor = 0; floor < floors; floor++) {
-      const bandY = y + 3.7 + floor * ((h - 3.7) / floors) + ((h - 3.7) / floors) * 0.55;
-      addBox(group, glass, mx + nx * 0.06, bandY, mz + nz * 0.06, Math.max(4, len - 1.2), ((h - 3.7) / floors) * 0.38, 0.12, yaw);
-      addBox(group, white, mx + nx * 0.22, y + 3.7 + floor * ((h - 3.7) / floors) + 0.18, mz + nz * 0.22, Math.max(4, len - 0.4), 0.42, 0.42, yaw);
+      const baseY = y + 4.15 + floor * floorH;
+      addBox(group, panel, mx + nx * 0.5, baseY + floorH * 0.2, mz + nz * 0.5, Math.max(2.2, len - 0.5), floorH * 0.34, 0.12, yaw);
+      const panes = Math.max(2, Math.round(len / 2.7));
+      const winW = Math.min(1.55, (len / panes) * 0.62);
+      for (let p = 0; p < panes; p++) {
+        const t = (p + 0.5) / panes;
+        addBox(group, glass, a[0] + dx * t + nx * 0.54, baseY + floorH * 0.62, a[1] + dz * t + nz * 0.54, winW, floorH * 0.42, 0.08, yaw);
+        addBox(group, white, a[0] + dx * t + nx * 0.58, baseY + floorH * 0.62, a[1] + dz * t + nz * 0.58, 0.06, floorH * 0.42, 0.05, yaw);
+      }
+      if (floor >= 2 && floor <= 3 && len > 10) {
+        addBox(group, orange, mx + nx * 0.62, baseY + floorH * 0.78, mz + nz * 0.62, Math.min(8.5, len * 0.28), 0.08, 0.7, yaw);
+      }
     }
-    const pierCount = Math.max(2, Math.round(len / 4.2));
-    for (let p = 0; p <= pierCount; p++) {
-      const t = p / pierCount;
-      addBox(group, white, a[0] + dx * t + nx * 0.16, y + h * 0.52, a[1] + dz * t + nz * 0.16, 0.28, h * 0.92, 0.28, yaw);
-    }
-    addBox(group, white, mx + nx * 0.24, y + h + 0.4, mz + nz * 0.24, len + 0.4, 0.78, 0.46, yaw);
+    addBox(group, white, mx + nx * 0.46, y + h + 0.35, mz + nz * 0.46, len + 0.5, 0.7, 0.5, yaw);
   }
-  const corner = edge.a[0] < edge.b[0] ? edge.a : edge.b;
-  const insetX = corner[0] + (hero.x - corner[0]) * 0.22;
-  const insetZ = corner[1] + (hero.z - corner[1]) * 0.22;
+  for (const point of outer) {
+    const corner = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, h, 18), white);
+    corner.position.set(point[0], y + h / 2, point[1]);
+    corner.castShadow = true;
+    corner.receiveShadow = true;
+    group.add(corner);
+  }
+  const corner = (() => {
+    let best = outer[0];
+    let score = -Infinity;
+    for (const p of outer) {
+      const facing = (p[0] - hero.x) * edge.nx + (p[1] - hero.z) * edge.nz;
+      if (facing > score) {
+        score = facing;
+        best = p;
+      }
+    }
+    return best;
+  })();
+  const insetX = corner[0] + (hero.x - corner[0]) * 0.18;
+  const insetZ = corner[1] + (hero.z - corner[1]) * 0.18;
   const pavilionYaw = wallYaw(edge.b[0] - edge.a[0], edge.b[1] - edge.a[1]);
-  addBox(group, white, insetX, y + h + 2.15, insetZ, 4.6, 4.1, 4.6, pavilionYaw);
-  addBox(group, white, insetX, y + h + 4.35, insetZ, 5.05, 0.28, 5.05, pavilionYaw);
-  const clockY = y + h + 2.2;
+  const towerH = 7.2;
+  addBox(group, white, insetX, y + h + towerH * 0.5, insetZ, 8.4, towerH, 7.2, pavilionYaw);
+  const round = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, towerH, 18), white);
+  round.position.set(corner[0] * 0.35 + insetX * 0.65, y + h + towerH * 0.5, corner[1] * 0.35 + insetZ * 0.65);
+  round.castShadow = true;
+  group.add(round);
+  addBox(group, white, insetX, y + h + towerH + 0.22, insetZ, 8.9, 0.32, 7.6, pavilionYaw);
   const faceX = edge.nx;
   const faceZ = edge.nz;
-  const clock = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.16, 28), std(0xf7f4ee, 0.32, 0.08));
+  const clockY = y + h + 4.5;
+  const clock = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 0.16, 32), std(0xf7f4ee, 0.32, 0.08));
   clock.rotation.x = Math.PI / 2;
   clock.rotation.y = Math.atan2(faceX, faceZ);
-  clock.position.set(insetX + faceX * 2.4, clockY, insetZ + faceZ * 2.4);
+  clock.position.set(insetX + faceX * 3.7, clockY, insetZ + faceZ * 3.7);
   clock.userData.noShadow = true;
   group.add(clock);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.07, 8, 28), metal);
-  ring.rotation.y = pavilionYaw;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 8, 32), metal);
+  ring.rotation.y = Math.atan2(faceX, faceZ);
   ring.position.copy(clock.position);
   group.add(ring);
-  addBox(group, std(0x243038, 0.45, 0.1), clock.position.x + faceX * 0.1, clockY + 0.22, clock.position.z + faceZ * 0.1, 0.08, 1.05, 0.06, pavilionYaw);
-  addBox(group, std(0x243038, 0.45, 0.1), clock.position.x + faceX * 0.1, clockY, clock.position.z + faceZ * 0.1, 0.72, 0.07, 0.06, pavilionYaw);
+  addBox(group, std(0x243038, 0.45, 0.1), clock.position.x + faceX * 0.1, clockY + 0.28, clock.position.z + faceZ * 0.1, 0.08, 1.15, 0.06, pavilionYaw);
+  addBox(group, std(0x243038, 0.45, 0.1), clock.position.x + faceX * 0.1, clockY, clock.position.z + faceZ * 0.1, 0.78, 0.07, 0.06, pavilionYaw);
+  const sign = signBoard('PALÁC ZDAR', 7.2, 1.35);
+  sign.position.set(insetX + faceX * 3.85, y + h + 6.15, insetZ + faceZ * 3.85);
+  sign.rotation.y = Math.atan2(faceX, faceZ);
+  group.add(sign);
   return null;
 }
 

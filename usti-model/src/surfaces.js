@@ -93,26 +93,21 @@ export function makeSceneTextures() {
     return [clampByte(r), clampByte(g), clampByte(b)];
   });
   const plaza = canvasTexture(512, (x, y) => {
-    const cell = 46;
-    const cx = Math.floor(x / cell);
-    const cy = Math.floor(y / cell);
-    const jx = (hash(cx, cy) - 0.5) * 6;
-    const jy = (hash(cx + 4, cy + 2) - 0.5) * 5;
-    const lx = x - cx * cell - jx;
-    const ly = y - cy * cell - jy;
-    const inset = 2.4 + hash(cx, cy + 9) * 1.2;
-    const grout = lx < inset || ly < inset || lx > cell - inset || ly > cell - inset;
-    const tone = hash(cx, cy);
-    const warm = hash(cx + 3, cy + 5);
-    const wear = fbm(x / 22, y / 22);
-    const pit = hash(x * 1.3, y * 1.7);
-    if (grout) {
-      const g = 148 + wear * 10;
-      return [clampByte(g + 8), clampByte(g * 0.94), clampByte(g * 0.82)];
+    const row = Math.floor(y / 11);
+    const shift = (row % 2) * 8;
+    const col = Math.floor((x + shift) / 16);
+    const lx = (x + shift) % 16;
+    const ly = y % 11;
+    const mortar = lx < 1.6 || ly < 1.5;
+    const band = Math.floor(x / 86) % 4 === 0 || Math.floor(y / 108) % 5 === 0;
+    if (mortar) return band ? [92, 88, 80] : [28, 30, 32];
+    const tone = hash(col, row);
+    if (band) {
+      const v = 168 + tone * 28;
+      return [clampByte(v + 8), clampByte(v), clampByte(v * 0.9)];
     }
-    const bevel = lx < inset + 3 || ly < inset + 3 ? 8 : lx > cell - inset - 3 || ly > cell - inset - 3 ? -6 : 0;
-    const v = 196 + tone * 22 + warm * 10 + wear * 12 - pit * 6 + bevel;
-    return [clampByte(v + 10 + warm * 6), clampByte(v * 0.96), clampByte(v * 0.84)];
+    const v = 42 + tone * 28;
+    return [clampByte(v), clampByte(v + 2), clampByte(v + 4)];
   });
   const paving = canvasTexture(256, (x, y) => {
     const row = Math.floor(y / 16);

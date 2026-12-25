@@ -36,8 +36,8 @@ const HERO_DETAIL = new Set(['pavel', 'vojtech', 'cathedral', 'forum', 'nadrazi'
 const FACADE = {
   pavel: { color: 0x8c3a32, roof: 0x4a3030, glass: [0.14, 0.16, 0.18], trim: [0.86, 0.78, 0.66], cell: 2.15, mode: 1, glow: 0.35, tower: null },
   vojtech: { color: 0xdccbb0, roof: 0x7a4332, glass: [0.16, 0.24, 0.28], trim: [0.94, 0.9, 0.84], cell: 2.55, mode: 1, glow: 0.4, tower: null },
-  cathedral: { color: 0xcbb892, roof: 0x3d675c, glass: [0.1, 0.14, 0.16], trim: [0.9, 0.84, 0.74], cell: 3.4, mode: 4, glow: 0.18, tower: null },
-  zdar: { color: 0xf4f6f8, roof: 0xd5d2cc, glass: [0.1, 0.16, 0.22], trim: [0.72, 0.76, 0.8], cell: 3.4, mode: 3, glow: 0.62, tower: null },
+  cathedral: { color: 0xe6d4a8, roof: 0x3f5c52, glass: [0.1, 0.14, 0.16], trim: [0.9, 0.84, 0.74], cell: 3.4, mode: 4, glow: 0.18, tower: null },
+  zdar: { color: 0xeef1f3, roof: 0xd8d6d0, glass: [0.12, 0.18, 0.24], trim: [0.9, 0.92, 0.94], cell: 4.6, mode: 3, glow: 0.62, tower: null },
   forum: { color: 0xd8d2c6, roof: 0x8a8680, glass: [0.18, 0.28, 0.34], trim: [0.86, 0.84, 0.78], cell: 6.4, mode: 2, glow: 0.9, tower: null },
   magistrat: { color: 0x8a4a3a, roof: 0x5a4038, glass: [0.22, 0.32, 0.38], trim: [0.78, 0.82, 0.84], cell: 3.4, mode: 0, glow: 0.5, tower: null },
   nadrazi: { color: 0xe8d9c4, roof: 0x5a4036, glass: [0.16, 0.24, 0.3], trim: [0.9, 0.84, 0.74], cell: 2.8, mode: 0, glow: 0.45, tower: null },
@@ -612,12 +612,12 @@ function facadeOnBeforeCompile(shader) {
       plaster = mix(plaster, plaster * vec3(0.62, 0.56, 0.5), brickOn * min(1.0, mortar) * 0.7);
       float dirt = smoothstep(0.0, 0.26, 1.0 - gfy) * ground;
       plaster *= 1.0 - dirt * 0.18;
-      float winW = mix(0.22, 0.34, fract(vSeed * 4.2));
-      if (style > 0.5 && style < 1.5) winW = 0.18;
+      float winW = mix(0.15, 0.23, fract(vSeed * 4.2));
+      if (style > 0.5 && style < 1.5) winW = 0.13;
       float winL = 0.5 - winW;
       float winR = 0.5 + winW;
-      float winB = mix(0.22, 0.16, step(0.5, style) * (1.0 - step(1.5, style)));
-      float winT = mix(0.8, 0.88, step(0.5, style) * (1.0 - step(1.5, style)));
+      float winB = mix(0.16, 0.12, step(0.5, style) * (1.0 - step(1.5, style)));
+      float winT = mix(0.86, 0.92, step(0.5, style) * (1.0 - step(1.5, style)));
       float pane = smoothstep(winL - aa, winL + aa, nx) * (1.0 - smoothstep(winR - aa, winR + aa, nx)) * smoothstep(winB - aa, winB + aa, fy) * (1.0 - smoothstep(winT - aa, winT + aa, fy));
       float frame = smoothstep(winL - 0.07, winL - 0.02, nx) * (1.0 - smoothstep(winR + 0.02, winR + 0.07, nx)) * smoothstep(winB - 0.07, winB - 0.02, fy) * (1.0 - smoothstep(winT + 0.02, winT + 0.07, fy)) * (1.0 - pane);
       float reveal = smoothstep(winL - 0.11, winL - 0.05, nx) * (1.0 - smoothstep(winR + 0.05, winR + 0.11, nx)) * smoothstep(winB - 0.11, winB - 0.05, fy) * (1.0 - smoothstep(winT + 0.05, winT + 0.11, fy)) * (1.0 - pane);
@@ -652,6 +652,7 @@ function facadeOnBeforeCompile(shader) {
       plaster = mix(plaster, awningCol, awning);
       float course = 1.0 - smoothstep(0.03, 0.07, fy);
       plaster *= mix(1.0, 0.74, course);
+      plaster *= vec3(1.06, 1.0, 0.92);
       float cornice = smoothstep(0.88, 0.93, fy) * (1.0 - ground);
       plaster = mix(plaster, vec3(0.78, 0.72, 0.64), cornice * 0.55);
       float plinth = ground * (1.0 - smoothstep(0.08, 0.16, gfy));
@@ -758,7 +759,7 @@ function facadeMaterial(color) {
   material.shadowSide = THREE.DoubleSide;
   if (facadeMaps.plaster) {
     material.onBeforeCompile = facadeOnBeforeCompile;
-    material.customProgramCacheKey = () => (reliefFacades ? 'usti-facade-v25-relief' : 'usti-facade-v25-pbr');
+    material.customProgramCacheKey = () => (reliefFacades ? 'usti-facade-v27-relief' : 'usti-facade-v27-pbr');
   }
   return material;
 }
@@ -866,16 +867,17 @@ function styledFacade(style, name) {
         tone = mix(tone, uTrim, cornice);
         tone *= mix(1.0, 0.78, base * 0.7);
         if (uMode > 2.5 && uMode < 3.5) {
-          float band = smoothstep(0.28, 0.34, fy) * (1.0 - smoothstep(0.8, 0.86, fy));
-          vec3 glassBand = mix(vec3(0.06, 0.1, 0.14), vec3(0.34, 0.46, 0.54), fy);
-          glassBand += vec3(0.16, 0.18, 0.2) * smoothstep(0.55, 0.95, fy);
-          tone = mix(vec3(0.9, 0.92, 0.93), glassBand, band);
-          float rail = (1.0 - smoothstep(0.01, 0.028, abs(fy - 0.3))) + (1.0 - smoothstep(0.01, 0.028, abs(fy - 0.84)));
-          tone = mix(tone, vec3(0.7, 0.73, 0.76), min(1.0, rail));
-          float pier = 1.0 - smoothstep(0.02, 0.05, abs(nx - 0.5));
-          tone = mix(tone, vec3(0.93, 0.94, 0.95), pier * 0.35);
-          float plinth = 1.0 - smoothstep(0.0, 0.1, fy);
-          tone = mix(tone, vec3(0.55, 0.54, 0.52), plinth);
+          float bay = smoothstep(0.16, 0.22, nx) * (1.0 - smoothstep(0.78, 0.84, nx));
+          float band = bay * smoothstep(0.4, 0.46, fy) * (1.0 - smoothstep(0.7, 0.76, fy));
+          vec3 glassBand = mix(vec3(0.32, 0.4, 0.46), vec3(0.55, 0.64, 0.7), fy);
+          glassBand += vec3(0.1, 0.12, 0.14) * smoothstep(0.55, 0.95, fy);
+          tone = mix(vec3(0.93, 0.94, 0.95), glassBand, band);
+          float rail = (1.0 - smoothstep(0.012, 0.03, abs(fy - 0.36))) + (1.0 - smoothstep(0.012, 0.03, abs(fy - 0.8)));
+          tone = mix(tone, vec3(0.78, 0.8, 0.82), min(1.0, rail));
+          float pier = 1.0 - smoothstep(0.018, 0.04, abs(nx - 0.5));
+          tone = mix(tone, vec3(0.94, 0.95, 0.96), pier * 0.55);
+          float plinth = 1.0 - smoothstep(0.0, 0.12, fy);
+          tone = mix(tone, vec3(0.42, 0.4, 0.36), plinth);
         }
         float id = floor(vFacadeUv.x / max(uCell, 0.2)) * 19.0 + floor(vFacadeUv.y * 8.0);
         float lit = step(0.52, fract(sin(id * 91.17) * 43758.5453));
@@ -883,7 +885,7 @@ function styledFacade(style, name) {
       );
   };
   material.shadowSide = THREE.DoubleSide;
-  material.customProgramCacheKey = () => `usti-landmark-${name}-pbr-v7`;
+  material.customProgramCacheKey = () => `usti-landmark-${name}-pbr-v9`;
   return material;
 }
 
@@ -1410,6 +1412,50 @@ function addTrees(group, data, projector, sample, roads, blockers) {
   return { count: points.length, trunks, canopy, rings };
 }
 
+function plazaMaterial() {
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.86,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+    shadowSide: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nvarying vec2 vPlaza;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvPlaza = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vPlaza;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec2 p = vPlaza;
+        float bandX = 1.0 - smoothstep(0.22, 0.55, abs(fract(p.x / 6.8 + 0.15) - 0.5) * 6.8);
+        float bandZ = 1.0 - smoothstep(0.2, 0.5, abs(fract(p.y / 8.6) - 0.5) * 8.6);
+        float band = max(bandX * 0.85, bandZ);
+        vec2 cell = vec2(0.24, 0.17);
+        vec2 g = p / cell;
+        g.x += mod(floor(g.y), 2.0) * 0.5;
+        vec2 id = floor(g);
+        vec2 f = fract(g);
+        float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+        float joint = 1.0 - smoothstep(0.035, 0.09, edge);
+        float n = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 basalt = mix(vec3(0.15, 0.16, 0.17), vec3(0.29, 0.3, 0.31), n);
+        basalt *= 0.9 + 0.1 * fract(sin(dot(p, vec2(4.7, 2.9))) * 19341.17);
+        vec3 granite = mix(vec3(0.58, 0.56, 0.5), vec3(0.72, 0.69, 0.62), n);
+        vec3 col = mix(basalt, granite, clamp(band, 0.0, 1.0));
+        col *= 1.0 - joint * mix(0.42, 0.16, band);
+        diffuseColor.rgb *= col;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'usti-plaza-basalt-v1';
+  return material;
+}
+
 function surfaceMaterial(texture, fallback, scale, key, offset = -3, lift = 0) {
   const material = new THREE.MeshStandardMaterial({
     color: texture ? 0xffffff : fallback,
@@ -1633,7 +1679,7 @@ export async function buildCity(data, projector, hooks = {}) {
       let roofRing = convexOpen(shell) ? shell : null;
       if (!roofRing && !holes.length) {
         const hull = convexHull(shell);
-        if (hull && Math.abs(signedArea(hull)) <= area * 1.2) roofRing = orient(hull, true);
+        if (hull && Math.abs(signedArea(hull)) <= area * 1.42) roofRing = orient(hull, true);
       }
       const pitched = styleName !== 'cathedral' && !holes.length && top >= 5 && area >= 48 && shape !== 'flat' && shape !== 'skillion' && Boolean(roofRing);
       const roofTarget = styleName
@@ -2024,7 +2070,7 @@ export async function buildCity(data, projector, hooks = {}) {
   }
   const plazaMesh = geometryFromParts(paveParts);
   if (plazaMesh) {
-    const plazaObject = new THREE.Mesh(plazaMesh, surfaceMaterial(data.plazaMap, 0xcbb89a, 0.52, 'usti-plaza-v11', -2));
+    const plazaObject = new THREE.Mesh(plazaMesh, plazaMaterial());
     plazaObject.name = 'plaza';
     plazaObject.renderOrder = 1;
     group.add(plazaObject);

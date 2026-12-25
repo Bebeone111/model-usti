@@ -1866,7 +1866,7 @@ async function boot() {
   const jedno = addJednoUstiMark(view, projector, terrain.sample.bind(terrain), loaded.buildings);
   if (jedno) api.jednoUsti = jedno.userData.shot;
   lampMat = furniture.lampMat;
-  parkedCars = (furniture.cars || []).map((car) => ({ x: car.x, z: car.z, yaw: car.rot, radius: 1.28 }));
+  parkedCars = (furniture.cars || []).map((car) => ({ x: car.x, z: car.z, yaw: car.rot, radius: 1.42 }));
   const bridges = addSignatureBridges(view, {
     highways: loaded.highways,
     railways: loaded.railways,

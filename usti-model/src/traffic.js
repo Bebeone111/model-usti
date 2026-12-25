@@ -145,7 +145,7 @@ export function carBlocks(cars, x, z, radius) {
     const s = Math.sin(-yaw);
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
-    if (Math.abs(lx) < 0.98 + radius && Math.abs(lz) < 2.25 + radius) return true;
+    if (Math.abs(lx) < 1.05 + radius && Math.abs(lz) < 2.35 + radius) return true;
   }
   return false;
 }
