@@ -18,9 +18,9 @@ import { buildRoadGeometry, makeLineIndex } from './roads.js';
 import { onDeck } from './bridges.js';
 import { plasterMaterial } from './surfaces.js';
 
-// Muted Central-European plaster: warm beige/sand, less saturated ochre than before.
-const WALLS = [0xe8d7b8, 0xdcc6a0, 0xf0e4d0, 0xc9ae82, 0xe2d0ae, 0xb99672, 0xe8dcc8, 0xd4b892, 0xf2ebe0, 0xc8a87e, 0xe6d4b4, 0xd8c4a4];
-const ROOFS = [0xc45a38, 0xb04830, 0xd06040, 0xa0402c, 0xbc5234, 0x984030, 0x7a463c, 0x5c646c];
+// Central-European street palette from the square: cream, ochre, dusty rose, sage, grey plaster.
+const WALLS = [0xe8d7b8, 0xdcc6a0, 0xf0e4d0, 0xc9ae82, 0xe2d0ae, 0xb99672, 0xe8dcc8, 0xd4b892, 0xf2ebe0, 0xc8a87e, 0xe6d4b4, 0xd8c4a4, 0xd9b7a4, 0xc5c0b2, 0xb7c0b4, 0xe4c9a8, 0xcfb59a, 0xf3e6d4];
+const ROOFS = [0xc45a38, 0xb04830, 0xd06040, 0xa0402c, 0xbc5234, 0x984030, 0x7a463c, 0x5c646c, 0x4a6a62, 0x8a4a38];
 const LANDMARKS = {
   95522479: 'pavel',
   43529959: 'vojtech',
@@ -32,14 +32,17 @@ const LANDMARKS = {
   55855582: 'vetruse',
   79413889: 'divadlo',
 };
-const HERO_MESH = new Set(['pavel', 'vojtech', 'cathedral', 'forum', 'nadrazi', 'vetruse', 'divadlo']);
+const HERO_DETAIL = new Set(['pavel', 'vojtech', 'cathedral', 'forum', 'nadrazi', 'vetruse', 'divadlo', 'zdar', 'magistrat']);
 const FACADE = {
-  pavel: { color: 0x8c3a32, roof: 0x4a3030, glass: [0.14, 0.16, 0.18], trim: [0.86, 0.78, 0.66], cell: 2.15, mode: 1, glow: 0.35, tower: 'brick' },
-  vojtech: { color: 0xdccbb0, roof: 0x7a4332, glass: [0.16, 0.24, 0.28], trim: [0.94, 0.9, 0.84], cell: 2.55, mode: 1, glow: 0.4, tower: 'stone' },
-  cathedral: { color: 0xe8d9c6, roof: 0x684038, glass: [0.13, 0.2, 0.26], trim: [0.96, 0.93, 0.88], cell: 3.05, mode: 1, glow: 0.42, tower: 'spire' },
-  zdar: { color: 0xf6ead8, roof: 0xc25c38, glass: [0.2, 0.32, 0.38], trim: [0.9, 0.76, 0.56], cell: 3.5, mode: 0, glow: 0.72, tower: null },
-  forum: { color: 0x909aa4, roof: 0x566068, glass: [0.1, 0.26, 0.36], trim: [0.72, 0.76, 0.8], cell: 9, mode: 2, glow: 0.9, tower: null },
-  magistrat: { color: 0xe0cba6, roof: 0x8a4c36, glass: [0.18, 0.28, 0.34], trim: [0.95, 0.9, 0.78], cell: 4.6, mode: 0, glow: 0.5, tower: null },
+  pavel: { color: 0x8c3a32, roof: 0x4a3030, glass: [0.14, 0.16, 0.18], trim: [0.86, 0.78, 0.66], cell: 2.15, mode: 1, glow: 0.35, tower: null },
+  vojtech: { color: 0xdccbb0, roof: 0x7a4332, glass: [0.16, 0.24, 0.28], trim: [0.94, 0.9, 0.84], cell: 2.55, mode: 1, glow: 0.4, tower: null },
+  cathedral: { color: 0xcbb892, roof: 0x3d675c, glass: [0.1, 0.14, 0.16], trim: [0.9, 0.84, 0.74], cell: 3.4, mode: 4, glow: 0.18, tower: null },
+  zdar: { color: 0xf4f6f8, roof: 0xd5d2cc, glass: [0.1, 0.16, 0.22], trim: [0.72, 0.76, 0.8], cell: 3.4, mode: 3, glow: 0.62, tower: null },
+  forum: { color: 0xd8d2c6, roof: 0x8a8680, glass: [0.18, 0.28, 0.34], trim: [0.86, 0.84, 0.78], cell: 6.4, mode: 2, glow: 0.9, tower: null },
+  magistrat: { color: 0x8a4a3a, roof: 0x5a4038, glass: [0.22, 0.32, 0.38], trim: [0.78, 0.82, 0.84], cell: 3.4, mode: 0, glow: 0.5, tower: null },
+  nadrazi: { color: 0xe8d9c4, roof: 0x5a4036, glass: [0.16, 0.24, 0.3], trim: [0.9, 0.84, 0.74], cell: 2.8, mode: 0, glow: 0.45, tower: null },
+  divadlo: { color: 0xe6d3b4, roof: 0x5c4036, glass: [0.15, 0.22, 0.28], trim: [0.95, 0.91, 0.84], cell: 2.7, mode: 1, glow: 0.4, tower: null },
+  vetruse: { color: 0xf3ead8, roof: 0x8a3a2c, glass: [0.2, 0.3, 0.36], trim: [0.94, 0.9, 0.82], cell: 2.5, mode: 0, glow: 0.5, tower: null },
 };
 const PARKISH = new Set(['park', 'forest', 'recreation_ground', 'grass', 'village_green', 'meadow', 'garden', 'cemetery']);
 
@@ -83,6 +86,34 @@ function roofColorFor(tags, fallback) {
   return parseColor(tags['roof:colour']) || fallback;
 }
 
+function simplifyRing(ring, tolerance) {
+  if (!ring || ring.length < 6) return ring;
+  const pts = ring.concat([ring[0]]);
+  const keep = new Uint8Array(pts.length);
+  keep[0] = 1;
+  keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    let best = 0;
+    let idx = -1;
+    for (let k = i + 1; k < j; k++) {
+      const d = distPointSeg(pts[k][0], pts[k][1], pts[i][0], pts[i][1], pts[j][0], pts[j][1]);
+      if (d > best) {
+        best = d;
+        idx = k;
+      }
+    }
+    if (idx > 0 && best > tolerance) {
+      keep[idx] = 1;
+      stack.push([i, idx], [idx, j]);
+    }
+  }
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) if (keep[i]) out.push(pts[i]);
+  return out.length >= 3 ? out : ring;
+}
+
 function orient(ring, ccw) {
   if (!ring) return null;
   const open = cleanRing(ring);
@@ -124,10 +155,11 @@ function triangulate(outer, holes, y, normalY) {
   return { positions, normals };
 }
 
-function wallStrip(ring, groundAt, base, top, floors = 3) {
+function wallStrip(ring, groundAt, base, top, floors = 3, seed = 0.37) {
   const positions = [];
   const normals = [];
   const uvs = [];
+  const seeds = [];
   const span = Math.max(2.4, top - base);
   const rows = Math.max(1, floors);
   let acc = 0;
@@ -155,13 +187,82 @@ function wallStrip(ring, groundAt, base, top, floors = 3) {
       const y1s = y1 - 2.6;
       positions.push(ax, y0, az, bx, y1, bz, bx, y1 + span, bz, ax, y0, az, bx, y1 + span, bz, ax, y0 + span, az);
       positions.push(ax, y0s, az, bx, y1s, bz, bx, y1, bz, ax, y0s, az, bx, y1, bz, ax, y0, az);
-      for (let k = 0; k < 12; k++) normals.push(nx, 0, nz);
+      for (let k = 0; k < 12; k++) {
+        normals.push(nx, 0, nz);
+        seeds.push(seed);
+      }
       uvs.push(acc, 0, acc + seg, 0, acc + seg, rows, acc, 0, acc + seg, rows, acc, rows);
       uvs.push(acc, 0, acc + seg, 0, acc + seg, 0.04, acc, 0, acc + seg, 0.04, acc, 0.04);
       acc += seg;
     }
   }
-  return positions.length ? { positions, normals, uvs } : null;
+  return positions.length ? { positions, normals, uvs, seeds } : null;
+}
+
+function corniceStrip(ring, groundAt, base, top) {
+  const positions = [];
+  const normals = [];
+  const span = Math.max(2.4, top - base);
+  const out = 0.46;
+  const thick = 0.32;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.4) continue;
+    const nx = dz / len;
+    const nz = -dx / len;
+    const y0 = groundAt(a[0], a[1]) + base + span;
+    const y1 = groundAt(b[0], b[1]) + base + span;
+    const ax = a[0];
+    const az = a[1];
+    const bx = b[0];
+    const bz = b[1];
+    const aox = ax + nx * out;
+    const aoz = az + nz * out;
+    const box = bx + nx * out;
+    const boz = bz + nz * out;
+    // Top shelf
+    positions.push(ax, y0 + thick, az, bx, y1 + thick, bz, box, y1 + thick, boz, ax, y0 + thick, az, box, y1 + thick, boz, aox, y0 + thick, aoz);
+    for (let k = 0; k < 6; k++) normals.push(0, 1, 0);
+    // Outer face
+    positions.push(aox, y0, aoz, box, y1, boz, box, y1 + thick, boz, aox, y0, aoz, box, y1 + thick, boz, aox, y0 + thick, aoz);
+    for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+    // Underside
+    positions.push(aox, y0, aoz, ax, y0, az, bx, y1, bz, aox, y0, aoz, bx, y1, bz, box, y1, boz);
+    for (let k = 0; k < 6; k++) normals.push(0, -1, 0);
+  }
+  return positions.length ? { positions, normals } : null;
+}
+
+function plinthStrip(ring, groundAt, base) {
+  const positions = [];
+  const normals = [];
+  const out = 0.1;
+  const height = 0.62;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 0.35) continue;
+    const nx = dz / len;
+    const nz = -dx / len;
+    const y0 = groundAt(a[0], a[1]) + base;
+    const y1 = groundAt(b[0], b[1]) + base;
+    const ax = a[0] + nx * out;
+    const az = a[1] + nz * out;
+    const bx = b[0] + nx * out;
+    const bz = b[1] + nz * out;
+    positions.push(ax, y0 - 0.08, az, bx, y1 - 0.08, bz, bx, y1 + height, bz, ax, y0 - 0.08, az, bx, y1 + height, bz, ax, y0 + height, az);
+    for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+    positions.push(a[0], y0 + height, a[1], b[0], y1 + height, b[1], bx, y1 + height, bz, a[0], y0 + height, a[1], bx, y1 + height, bz, ax, y0 + height, az);
+    for (let k = 0; k < 6; k++) normals.push(0, 1, 0);
+  }
+  return positions.length ? { positions, normals } : null;
 }
 
 function doorStrip(ring, groundAt, base, top, edgeIndex = null) {
@@ -220,9 +321,12 @@ function geometryFromParts(parts) {
   const positions = new Float32Array(count);
   const normals = new Float32Array(count);
   const hasUv = parts.every((part) => part.uvs && part.uvs.length === (part.positions.length / 3) * 2);
+  const hasSeed = parts.every((part) => part.seeds && part.seeds.length === part.positions.length / 3);
   const uvs = hasUv ? new Float32Array((count / 3) * 2) : null;
+  const seeds = hasSeed ? new Float32Array(count / 3) : null;
   let offset = 0;
   let uvOffset = 0;
+  let seedOffset = 0;
   for (const part of parts) {
     positions.set(part.positions, offset);
     normals.set(part.normals, offset);
@@ -230,12 +334,17 @@ function geometryFromParts(parts) {
       uvs.set(part.uvs, uvOffset);
       uvOffset += part.uvs.length;
     }
+    if (seeds) {
+      seeds.set(part.seeds, seedOffset);
+      seedOffset += part.seeds.length;
+    }
     offset += part.positions.length;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   if (uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (seeds) geometry.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
   return geometry;
 }
 
@@ -471,61 +580,109 @@ export const nightGlow = { value: 0 };
 function facadeOnBeforeCompile(shader) {
   shader.uniforms.nightGlow = nightGlow;
   shader.uniforms.plasterMap = { value: facadeMaps.plaster };
+  shader.uniforms.uRelief = { value: reliefFacades ? 1 : 0 };
   shader.vertexShader = shader.vertexShader
-    .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nvarying vec2 vFacadeUv;')
-    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacadeUv = uv;');
+    .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute float aSeed;\nvarying vec2 vFacadeUv;\nvarying float vSeed;')
+    .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacadeUv = uv;\nvSeed = aSeed;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vFacadeUv;\nuniform float nightGlow;\nuniform sampler2D plasterMap;')
+    .replace('#include <uv_pars_fragment>', '#include <uv_pars_fragment>\nvarying vec2 vFacadeUv;\nvarying float vSeed;\nuniform float nightGlow;\nuniform float uRelief;\nuniform sampler2D plasterMap;')
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      float cell = 2.55;
-      float fx = mod(vFacadeUv.x, cell);
+      float style = floor(fract(vSeed * 9.17) * 5.0);
+      float cell = mix(2.35, 3.35, fract(vSeed * 13.7));
+      if (style > 1.5 && style < 2.5) cell = 2.15;
+      if (style > 2.5 && style < 3.5) cell = 3.55;
+      if (style > 3.5) cell = 2.55;
+      float shift = fract(vSeed * 5.3) * cell;
+      float fx = mod(vFacadeUv.x + shift, cell);
       float fy = fract(vFacadeUv.y);
+      float nx = fx / cell;
       float ground = 1.0 - step(1.0, vFacadeUv.y);
       float gfy = clamp(vFacadeUv.y, 0.0, 1.0);
-      vec3 grain = texture2D(plasterMap, vec2(vFacadeUv.x * 0.72, vFacadeUv.y * 1.35)).rgb;
-      vec3 grainFine = texture2D(plasterMap, vec2(vFacadeUv.x * 1.85, vFacadeUv.y * 2.4)).rgb;
-      vec3 plaster = diffuseColor.rgb * mix(vec3(0.58), vec3(1.34), mix(grain, grainFine, 0.35));
+      float aa = 0.018;
+      vec3 grain = texture2D(plasterMap, vec2(vFacadeUv.x * 0.28, vFacadeUv.y * 0.55)).rgb;
+      vec3 grainFine = texture2D(plasterMap, vec2(vFacadeUv.x * 0.7, vFacadeUv.y * 1.05)).rgb;
+      vec3 plaster = diffuseColor.rgb * mix(vec3(0.9), vec3(1.08), mix(grain, grainFine, 0.28));
+      float brickOn = 0.0;
+      float bx = fract(vFacadeUv.x * 2.15 + floor(vFacadeUv.y * 5.4) * 0.5);
+      float by = fract(vFacadeUv.y * 5.4);
+      float mortar = (1.0 - smoothstep(0.06, 0.1, bx)) + (1.0 - smoothstep(0.08, 0.14, by));
+      plaster = mix(plaster, plaster * vec3(0.72, 0.42, 0.34), brickOn * 0.55);
+      plaster = mix(plaster, plaster * vec3(0.62, 0.56, 0.5), brickOn * min(1.0, mortar) * 0.7);
       float dirt = smoothstep(0.0, 0.26, 1.0 - gfy) * ground;
-      plaster *= 1.0 - dirt * 0.22;
-      float outer = step(0.42, fx) * step(fx, 2.12) * step(0.20, fy) * step(fy, 0.82);
-      float pane = step(0.56, fx) * step(fx, 1.98) * step(0.30, fy) * step(fy, 0.74);
-      float reveal = outer * (1.0 - pane);
-      float frame = step(0.50, fx) * step(fx, 2.04) * step(0.26, fy) * step(fy, 0.78) * (1.0 - pane);
-      float mullion = pane * (step(abs(fx - 1.27), 0.05) + step(abs(fy - 0.52), 0.03));
-      float sill = step(0.36, fx) * step(fx, 2.18) * step(0.14, fy) * step(fy, 0.23);
-      float lintel = step(0.36, fx) * step(fx, 2.18) * step(0.78, fy) * step(fy, 0.88);
+      plaster *= 1.0 - dirt * 0.18;
+      float winW = mix(0.22, 0.34, fract(vSeed * 4.2));
+      if (style > 0.5 && style < 1.5) winW = 0.18;
+      float winL = 0.5 - winW;
+      float winR = 0.5 + winW;
+      float winB = mix(0.22, 0.16, step(0.5, style) * (1.0 - step(1.5, style)));
+      float winT = mix(0.8, 0.88, step(0.5, style) * (1.0 - step(1.5, style)));
+      float pane = smoothstep(winL - aa, winL + aa, nx) * (1.0 - smoothstep(winR - aa, winR + aa, nx)) * smoothstep(winB - aa, winB + aa, fy) * (1.0 - smoothstep(winT - aa, winT + aa, fy));
+      float frame = smoothstep(winL - 0.07, winL - 0.02, nx) * (1.0 - smoothstep(winR + 0.02, winR + 0.07, nx)) * smoothstep(winB - 0.07, winB - 0.02, fy) * (1.0 - smoothstep(winT + 0.02, winT + 0.07, fy)) * (1.0 - pane);
+      float reveal = smoothstep(winL - 0.11, winL - 0.05, nx) * (1.0 - smoothstep(winR + 0.05, winR + 0.11, nx)) * smoothstep(winB - 0.11, winB - 0.05, fy) * (1.0 - smoothstep(winT + 0.05, winT + 0.11, fy)) * (1.0 - pane);
+      float mullion = pane * ((1.0 - smoothstep(0.012, 0.028, abs(nx - 0.5))) + (1.0 - smoothstep(0.016, 0.034, abs(fy - 0.52))));
+      float sill = smoothstep(winL - 0.1, winL - 0.04, nx) * (1.0 - smoothstep(winR + 0.04, winR + 0.1, nx)) * smoothstep(winB - 0.14, winB - 0.1, fy) * (1.0 - smoothstep(winB - 0.03, winB + 0.01, fy));
+      float lintel = smoothstep(winL - 0.1, winL - 0.04, nx) * (1.0 - smoothstep(winR + 0.04, winR + 0.1, nx)) * smoothstep(winT + 0.01, winT + 0.04, fy) * (1.0 - smoothstep(winT + 0.1, winT + 0.14, fy));
+      float pilaster = (1.0 - smoothstep(0.04, 0.09, nx)) + smoothstep(0.91, 0.96, nx);
       float sky = 0.28 + 0.72 * fy;
-      vec3 glass = mix(vec3(0.07, 0.14, 0.22), vec3(0.42, 0.62, 0.78), sky);
-      glass += vec3(0.28, 0.34, 0.38) * smoothstep(0.52, 0.78, fy) * pane;
-      float shop = ground * step(0.18, fx) * step(fx, 2.36) * step(0.26, gfy) * step(gfy, 0.80);
-      float shopFrame = ground * step(0.10, fx) * step(fx, 2.44) * step(0.16, gfy) * step(gfy, 0.88) * (1.0 - shop);
-      float shopMullion = shop * (step(abs(fx - 1.27), 0.045) + step(abs(fx - 0.72), 0.03) + step(abs(fx - 1.82), 0.03));
-      float entry = ground * step(1.00, fx) * step(fx, 1.54) * step(0.0, gfy) * step(gfy, 0.76);
-      float awning = ground * step(0.82, gfy) * step(gfy, 0.95) * step(0.14, fx) * step(fx, 2.40);
-      plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), reveal * (1.0 - ground) * 0.85);
-      plaster = mix(plaster, vec3(0.95, 0.92, 0.86), frame * (1.0 - ground));
-      plaster = mix(plaster, glass, pane * (1.0 - ground));
-      plaster = mix(plaster, vec3(0.90, 0.88, 0.82), mullion * (1.0 - ground));
-      plaster = mix(plaster, vec3(0.88, 0.84, 0.74), (sill + lintel) * (1.0 - ground));
-      plaster = mix(plaster, vec3(0.82, 0.78, 0.70), shopFrame);
-      plaster = mix(plaster, mix(vec3(0.12, 0.22, 0.28), vec3(0.40, 0.56, 0.66), gfy), shop * (1.0 - entry));
-      plaster = mix(plaster, vec3(0.78, 0.74, 0.68), shopMullion * (1.0 - entry));
-      plaster = mix(plaster, vec3(0.30, 0.18, 0.12), entry);
-      plaster = mix(plaster, vec3(0.58, 0.26, 0.16), awning);
-      float course = step(fy, 0.055);
-      plaster *= mix(1.0, 0.68, course);
-      float cornice = step(0.90, fy) * (1.0 - ground);
+      vec3 glass = mix(vec3(0.07, 0.12, 0.18), vec3(0.42, 0.58, 0.68), sky);
+      glass += vec3(0.28, 0.34, 0.38) * smoothstep(0.48, 0.92, fy) * pane;
+      float shine = pane * (1.0 - ground) * pow(max(fy - 0.35, 0.0), 1.4);
+      glass += vec3(0.18, 0.22, 0.24) * shine;
+      float bay = floor((vFacadeUv.x + shift) / cell);
+      float shops = step(0.55, fract(vSeed * 7.7 + bay * 0.37));
+      float shop = ground * shops * smoothstep(0.16, 0.22, nx) * (1.0 - smoothstep(0.78, 0.84, nx)) * smoothstep(0.22, 0.28, gfy) * (1.0 - smoothstep(0.74, 0.8, gfy));
+      float shopFrame = ground * shops * (1.0 - shop) * smoothstep(0.16, 0.22, gfy) * (1.0 - smoothstep(0.84, 0.9, gfy)) * smoothstep(0.1, 0.16, nx) * (1.0 - smoothstep(0.84, 0.9, nx));
+      float shopMullion = shop * (1.0 - smoothstep(0.012, 0.03, abs(nx - 0.5)));
+      float entry = ground * smoothstep(0.4, 0.43, nx) * (1.0 - smoothstep(0.57, 0.6, nx)) * (1.0 - smoothstep(0.72, 0.78, gfy));
+      float awning = ground * shops * smoothstep(0.84, 0.87, gfy) * (1.0 - smoothstep(0.95, 0.98, gfy)) * smoothstep(0.05, 0.09, nx) * (1.0 - smoothstep(0.91, 0.95, nx));
+      float painted = (1.0 - ground) * (1.0 - uRelief);
+      plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), reveal * painted * 0.85);
+      plaster = mix(plaster, vec3(0.93, 0.9, 0.84), frame * painted);
+      plaster = mix(plaster, glass, pane * painted);
+      plaster = mix(plaster, vec3(0.88, 0.86, 0.8), mullion * painted);
+      plaster = mix(plaster, vec3(0.86, 0.82, 0.72), min(1.0, sill + lintel) * painted);
+      plaster = mix(plaster, plaster * vec3(1.06, 1.03, 0.98), pilaster * 0.28 * (1.0 - ground));
+      plaster = mix(plaster, vec3(0.8, 0.76, 0.68), shopFrame);
+      plaster = mix(plaster, mix(vec3(0.14, 0.18, 0.22), vec3(0.32, 0.4, 0.46), gfy), shop * (1.0 - entry));
+      plaster = mix(plaster, vec3(0.76, 0.72, 0.66), shopMullion * (1.0 - entry));
+      plaster = mix(plaster, vec3(0.28, 0.16, 0.1), entry);
+      vec3 awningCol = mix(vec3(0.52, 0.2, 0.16), vec3(0.16, 0.3, 0.26), step(0.5, fract(vSeed * 3.1)));
+      plaster = mix(plaster, awningCol, awning);
+      float course = 1.0 - smoothstep(0.03, 0.07, fy);
+      plaster *= mix(1.0, 0.74, course);
+      float cornice = smoothstep(0.88, 0.93, fy) * (1.0 - ground);
       plaster = mix(plaster, vec3(0.78, 0.72, 0.64), cornice * 0.55);
-      float plinth = ground * step(gfy, 0.12);
-      plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), plinth);
-      float recess = pane * (1.0 - ground) * (0.14 + 0.12 * (1.0 - fy));
+      float plinth = ground * (1.0 - smoothstep(0.08, 0.16, gfy));
+      plaster = mix(plaster, plaster * vec3(0.6, 0.56, 0.5), plinth);
+      float recess = pane * painted * (0.12 + 0.1 * (1.0 - fy));
       plaster *= 1.0 - recess;
-      float id = floor(vFacadeUv.x / cell) * 17.0 + floor(vFacadeUv.y * 9.0);
+      float id = floor((vFacadeUv.x + shift) / cell) * 17.0 + floor(vFacadeUv.y * 9.0) + vSeed * 40.0;
       float lit = step(0.55, fract(sin(id * 127.13) * 43758.5453));
-      diffuseColor.rgb = plaster + vec3(1.0, 0.62, 0.28) * pane * (1.0 - ground) * lit * nightGlow * 2.4;`,
+      diffuseColor.rgb = plaster + vec3(1.0, 0.62, 0.28) * pane * painted * lit * nightGlow * 2.4;`,
     );
+}
+
+function convexHull(ring) {
+  const pts = ring.map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return null;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  const hull = lower.concat(upper);
+  return hull.length >= 3 ? hull : null;
 }
 
 function convexOpen(ring) {
@@ -582,6 +739,11 @@ function pyramidRoof(ring, sample, top, rise) {
 }
 
 const facadeMaps = { plaster: null, roof: null };
+let reliefFacades = false;
+
+export function setReliefFacades(on) {
+  reliefFacades = Boolean(on);
+}
 
 function fallbackWaterMap() {
   const texture = new THREE.DataTexture(new Uint8Array([128, 160, 180, 255]), 1, 1);
@@ -592,17 +754,17 @@ function fallbackWaterMap() {
 }
 
 function facadeMaterial(color) {
-  const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.84, metalness: 0.03, side: THREE.DoubleSide });
   material.shadowSide = THREE.DoubleSide;
   if (facadeMaps.plaster) {
     material.onBeforeCompile = facadeOnBeforeCompile;
-    material.customProgramCacheKey = () => 'usti-facade-v16-framed';
+    material.customProgramCacheKey = () => (reliefFacades ? 'usti-facade-v25-relief' : 'usti-facade-v25-pbr');
   }
   return material;
 }
 
 function roofMaterial(color) {
-  const material = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide });
   material.shadowSide = THREE.DoubleSide;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.roofMap = { value: facadeMaps.roof };
@@ -619,7 +781,7 @@ function roofMaterial(color) {
         diffuseColor.rgb *= mix(vec3(0.38), vec3(1.34), mix(tile, tileFar, 0.22));`,
       );
   };
-  material.customProgramCacheKey = () => 'usti-roof-v7-tile';
+  material.customProgramCacheKey = () => 'usti-roof-v9-pbr';
   return material;
 }
 
@@ -648,7 +810,7 @@ function towerPoint(outer) {
 }
 
 function styledFacade(style, name) {
-  const material = new THREE.MeshLambertMaterial({ color: style.color, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ color: style.color, roughness: 0.7, metalness: 0.06, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.nightGlow = nightGlow;
     shader.uniforms.uCell = { value: style.cell };
@@ -668,27 +830,60 @@ function styledFacade(style, name) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float nx = mod(vFacadeUv.x, uCell) / uCell;
-        float fy = fract(vFacadeUv.y);
-        float pane = step(0.22, nx) * step(nx, 0.78) * step(0.26, fy) * step(fy, 0.76);
-        if (uMode > 0.5 && uMode < 1.5) pane = step(0.34, nx) * step(nx, 0.66) * step(0.18, fy) * step(fy, 0.86);
-        if (uMode > 1.5) pane = step(0.08, nx) * step(nx, 0.92) * step(0.12, fy) * step(fy, 0.78);
-        float frame = step(0.14, nx) * step(nx, 0.86) * step(0.18, fy) * step(fy, 0.84) * (1.0 - pane);
-        float mullion = pane * (step(abs(nx - 0.5), 0.02) + step(abs(fy - 0.52), 0.02));
-        float cornice = smoothstep(0.8, 0.9, fy);
+        float fy = uMode > 3.5 ? clamp(vFacadeUv.y, 0.0, 1.0) : fract(vFacadeUv.y);
+        float aa = 0.02;
+        float pane = smoothstep(0.22 - aa, 0.22 + aa, nx) * (1.0 - smoothstep(0.78 - aa, 0.78 + aa, nx)) * smoothstep(0.26 - aa, 0.26 + aa, fy) * (1.0 - smoothstep(0.76 - aa, 0.76 + aa, fy));
+        if (uMode > 0.5 && uMode < 1.5) {
+          float arch = smoothstep(0.62, 0.9, fy) * 0.1;
+          pane = smoothstep(0.32 + arch - aa, 0.32 + arch + aa, nx) * (1.0 - smoothstep(0.68 - arch - aa, 0.68 - arch + aa, nx)) * smoothstep(0.14 - aa, 0.14 + aa, fy) * (1.0 - smoothstep(0.9 - aa, 0.9 + aa, fy));
+        }
+        if (uMode > 1.5 && uMode < 2.5) pane = smoothstep(0.06, 0.1, nx) * (1.0 - smoothstep(0.9, 0.94, nx)) * smoothstep(0.1, 0.14, fy) * (1.0 - smoothstep(0.78, 0.82, fy));
+        if (uMode > 2.5 && uMode < 3.5) pane = smoothstep(0.08, 0.12, nx) * (1.0 - smoothstep(0.88, 0.92, nx)) * smoothstep(0.42, 0.48, fy) * (1.0 - smoothstep(0.78, 0.84, fy));
+        if (uMode > 3.5) {
+          float lancetX = abs(nx - 0.5);
+          float shaft = (1.0 - smoothstep(0.12, 0.16, lancetX)) * smoothstep(0.34, 0.4, fy) * (1.0 - smoothstep(0.7, 0.76, fy));
+          float tip = (1.0 - smoothstep(0.02, 0.08, lancetX - (0.86 - fy) * 0.7)) * smoothstep(0.7, 0.74, fy) * (1.0 - smoothstep(0.86, 0.9, fy));
+          pane = max(shaft, tip);
+        }
+        float frame = smoothstep(0.14, 0.18, nx) * (1.0 - smoothstep(0.82, 0.86, nx)) * smoothstep(0.18, 0.22, fy) * (1.0 - smoothstep(0.8, 0.84, fy)) * (1.0 - pane);
+        if (uMode > 0.5 && uMode < 1.5) frame = smoothstep(0.26, 0.3, nx) * (1.0 - smoothstep(0.7, 0.74, nx)) * smoothstep(0.1, 0.14, fy) * (1.0 - smoothstep(0.9, 0.94, fy)) * (1.0 - pane);
+        if (uMode > 3.5) frame = (1.0 - pane) * (1.0 - smoothstep(0.14, 0.2, abs(nx - 0.5))) * smoothstep(0.3, 0.36, fy) * (1.0 - smoothstep(0.88, 0.93, fy));
+        float mullion = pane * ((1.0 - smoothstep(0.012, 0.028, abs(nx - 0.5))) + (1.0 - smoothstep(0.012, 0.028, abs(fy - 0.52))));
+        if (uMode > 3.5) mullion = pane * (1.0 - smoothstep(0.01, 0.03, abs(nx - 0.5)));
+        float cornice = smoothstep(0.82, 0.9, fy);
         float base = 1.0 - smoothstep(0.0, 0.16, fy);
-        vec3 tone = diffuseColor.rgb * (0.92 + 0.12 * fract(sin(dot(floor(vFacadeUv * 18.0), vec2(12.9898, 78.233))) * 43758.5453));
+        float ashlar = max(step(0.5, uMode) * (1.0 - step(1.5, uMode)), step(3.5, uMode));
+        float course = ashlar * (1.0 - smoothstep(0.035, 0.08, fract(vFacadeUv.y * (uMode > 3.5 ? 16.0 : 2.4))));
+        float joint = ashlar * step(3.5, uMode) * (1.0 - smoothstep(0.03, 0.07, fract(vFacadeUv.x * 0.55 + floor(vFacadeUv.y * 16.0) * 0.5)));
+        vec3 tone = diffuseColor.rgb * (0.96 + 0.06 * fract(sin(dot(floor(vFacadeUv * 18.0), vec2(12.9898, 78.233))) * 43758.5453));
+        tone = mix(tone, tone * vec3(0.82, 0.76, 0.66), course * (uMode > 3.5 ? 0.7 : 0.45));
+        tone = mix(tone, tone * vec3(0.78, 0.72, 0.62), joint * 0.55);
         tone = mix(tone, uTrim, frame);
-        tone = mix(tone, mix(uGlass, uGlass * 1.7 + vec3(0.12, 0.16, 0.18), fy), pane);
+        vec3 glassTone = mix(uGlass, uGlass * 1.55 + vec3(0.16, 0.2, 0.24), fy);
+        glassTone += vec3(0.12, 0.16, 0.18) * smoothstep(0.55, 0.95, fy);
+        tone = mix(tone, glassTone, pane);
         tone = mix(tone, uTrim * 0.92, mullion);
         tone = mix(tone, uTrim, cornice);
-        tone *= mix(1.0, 0.7, base * 0.8);
+        tone *= mix(1.0, 0.78, base * 0.7);
+        if (uMode > 2.5 && uMode < 3.5) {
+          float band = smoothstep(0.28, 0.34, fy) * (1.0 - smoothstep(0.8, 0.86, fy));
+          vec3 glassBand = mix(vec3(0.06, 0.1, 0.14), vec3(0.34, 0.46, 0.54), fy);
+          glassBand += vec3(0.16, 0.18, 0.2) * smoothstep(0.55, 0.95, fy);
+          tone = mix(vec3(0.9, 0.92, 0.93), glassBand, band);
+          float rail = (1.0 - smoothstep(0.01, 0.028, abs(fy - 0.3))) + (1.0 - smoothstep(0.01, 0.028, abs(fy - 0.84)));
+          tone = mix(tone, vec3(0.7, 0.73, 0.76), min(1.0, rail));
+          float pier = 1.0 - smoothstep(0.02, 0.05, abs(nx - 0.5));
+          tone = mix(tone, vec3(0.93, 0.94, 0.95), pier * 0.35);
+          float plinth = 1.0 - smoothstep(0.0, 0.1, fy);
+          tone = mix(tone, vec3(0.55, 0.54, 0.52), plinth);
+        }
         float id = floor(vFacadeUv.x / max(uCell, 0.2)) * 19.0 + floor(vFacadeUv.y * 8.0);
         float lit = step(0.52, fract(sin(id * 91.17) * 43758.5453));
         diffuseColor.rgb = tone + vec3(1.0, 0.48, 0.08) * pane * lit * nightGlow * uGlow * 2.8;`,
       );
   };
   material.shadowSide = THREE.DoubleSide;
-  material.customProgramCacheKey = () => `usti-landmark-${name}-framed`;
+  material.customProgramCacheKey = () => `usti-landmark-${name}-pbr-v7`;
   return material;
 }
 
@@ -1215,10 +1410,13 @@ function addTrees(group, data, projector, sample, roads, blockers) {
   return { count: points.length, trunks, canopy, rings };
 }
 
-function surfaceMaterial(texture, fallback, scale, key, offset = -3) {
-  const material = new THREE.MeshLambertMaterial({
+function surfaceMaterial(texture, fallback, scale, key, offset = -3, lift = 0) {
+  const material = new THREE.MeshStandardMaterial({
     color: texture ? 0xffffff : fallback,
-    side: THREE.FrontSide,
+    roughness: 0.9,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+    shadowSide: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: offset,
     polygonOffsetUnits: offset,
@@ -1239,14 +1437,14 @@ function surfaceMaterial(texture, fallback, scale, key, offset = -3) {
         '#include <color_fragment>',
         `#include <color_fragment>
         vec3 surf = texture2D(surfaceMap, vSurfUv).rgb;
-        float grit = fract(sin(dot(floor(vSurfUv * 54.0), vec2(12.9898, 78.233))) * 43758.5453);
-        vec3 surfB = texture2D(surfaceMap, vSurfUv * 0.41 + vec2(0.19, 0.07)).rgb;
-        vec3 mixed = mix(surf, surfB, 0.26);
-        mixed = mix(mixed, mixed * mixed * 1.18, 0.18);
-        diffuseColor.rgb *= mixed * (0.84 + grit * 0.22);`,
+        float grit = fract(sin(dot(floor(vSurfUv * 28.0), vec2(12.9898, 78.233))) * 43758.5453);
+        vec3 surfB = texture2D(surfaceMap, vSurfUv * 0.37 + vec2(0.19, 0.07)).rgb;
+        vec3 mixed = mix(surf, surfB, 0.18);
+        mixed = mix(mixed, vec3(0.34, 0.35, 0.36), ${lift.toFixed(2)});
+        diffuseColor.rgb *= mixed * (0.96 + grit * 0.08);`,
       );
   };
-  material.customProgramCacheKey = () => `${key}-lit-v6`;
+  material.customProgramCacheKey = () => `${key}-pbr-v10`;
   return material;
 }
 
@@ -1357,6 +1555,9 @@ export async function buildCity(data, projector, hooks = {}) {
   };
   const styledParts = Object.fromEntries(Object.keys(FACADE).map((name) => [name, { walls: [], roofs: [] }]));
   const doorParts = [];
+  const corniceParts = [];
+  const plinthParts = [];
+  const facadeSegments = [];
   const walkParts = [];
   const asphaltParts = [];
   const paveParts = [];
@@ -1366,6 +1567,7 @@ export async function buildCity(data, projector, hooks = {}) {
   const parkParts = [];
   const blockers = [];
   const towers = [];
+  const chimneys = [];
   const heroes = [];
   const buildingLabels = new Map();
   const streetLabels = new Map();
@@ -1395,63 +1597,64 @@ export async function buildCity(data, projector, hooks = {}) {
         const hole = orient(clipPolygon(projectRing(coords[i], projector), ...box), false);
         if (hole) holes.push(hole);
       }
-      const rows = windowRows(tags, top, base);
-      if (styleName && HERO_MESH.has(styleName)) {
+      const rows = styleName === 'cathedral' ? 1 : windowRows(tags, top, base);
+      if (styleName && HERO_DETAIL.has(styleName)) {
         const [hx, hz] = ringCentroid(outer);
-        heroes.push({
-          key: styleName,
-          tags,
-          outer,
-          holes,
-          x: hx,
-          z: hz,
-          y: sample(hx, hz),
-          top,
-          area: Math.abs(signedArea(outer)),
-        });
-        const closedOuter = outer.concat([outer[0]]);
-        const closedHoles = holes.map((hole) => hole.concat([hole[0]]));
-        const bounds = polygonBounds([closedOuter, ...closedHoles]);
-        blockers.push({
-          outer: closedOuter,
-          holes: closedHoles,
-          top,
-          groundY: sample(hx, hz),
-          blocksWalk: true,
-          blocksCamera: true,
-          ...bounds,
-        });
-        if (name) {
-          const prev = buildingLabels.get(name);
-          const area = Math.abs(signedArea(outer));
-          if (!prev || area > prev.area) {
-            buildingLabels.set(name, { area, x: hx, z: hz, y: sample(hx, hz) + top + 2.4 });
-          }
+        const areaNow = Math.abs(signedArea(outer));
+        const prevHero = heroes.find((item) => item.key === styleName);
+        if (!prevHero || areaNow > prevHero.area) {
+          const next = {
+            key: styleName,
+            tags,
+            outer,
+            holes,
+            x: hx,
+            z: hz,
+            y: sample(hx, hz),
+            top,
+            area: areaNow,
+          };
+          if (prevHero) Object.assign(prevHero, next);
+          else heroes.push(next);
         }
-        placed = true;
-        return;
       }
+      const church = styleName === 'cathedral' || styleName === 'pavel' || styleName === 'vojtech';
+      const shell = church ? simplifyRing(outer, styleName === 'cathedral' ? 1.85 : 1.35) : outer;
       const strips = [];
-      const outerWall = wallStrip(outer, sample, base, top, Math.max(1, rows));
+      const seed = (hashId(colorKey) % 1000) / 1000;
+      const outerWall = wallStrip(shell, sample, base, top, Math.max(1, rows), seed);
       if (outerWall) strips.push(outerWall);
       for (const hole of holes) {
-        const innerWall = wallStrip(hole, sample, base, top, Math.max(1, rows));
+        const innerWall = wallStrip(hole, sample, base, top, Math.max(1, rows), seed);
         if (innerWall) strips.push(innerWall);
       }
       const shape = String(tags['roof:shape'] || '');
       const area = Math.abs(signedArea(outer));
-      const pitched = !holes.length && top >= 5 && area >= 48 && shape !== 'flat' && shape !== 'skillion' && convexOpen(outer);
+      let roofRing = convexOpen(shell) ? shell : null;
+      if (!roofRing && !holes.length) {
+        const hull = convexHull(shell);
+        if (hull && Math.abs(signedArea(hull)) <= area * 1.2) roofRing = orient(hull, true);
+      }
+      const pitched = styleName !== 'cathedral' && !holes.length && top >= 5 && area >= 48 && shape !== 'flat' && shape !== 'skillion' && Boolean(roofRing);
       const roofTarget = styleName
         ? styledParts[styleName].roofs
         : taggedRoof
           ? extraBucket(extraRoofs, taggedRoof)
           : roofBuckets[roofIndex];
       if (pitched) {
-        const rise = Math.min(4.6, Math.max(1.6, Math.sqrt(area) * 0.22));
-        const hip = pyramidRoof(outer, sample, top, rise);
+        const rise = Math.min(5.2, Math.max(1.8, Math.sqrt(area) * 0.24));
+        const hip = pyramidRoof(roofRing, sample, top, rise);
         if (hip) roofTarget.push(hip);
-      } else {
-        const roof = triangulate(outer, holes, 0, 1);
+        if (area > 70 && hashId(`${colorKey}:chim`) % 3 !== 0) {
+          const [cx, cz] = ringCentroid(shell);
+          chimneys.push({
+            x: cx + ((hashId(`${colorKey}:cx`) % 17) - 8) * 0.18,
+            z: cz + ((hashId(`${colorKey}:cz`) % 17) - 8) * 0.18,
+            y: sample(cx, cz) + top + rise * 0.42,
+          });
+        }
+      } else if (styleName !== 'cathedral') {
+        const roof = triangulate(shell, holes, 0, 1);
         if (roof) {
           const p = roof.positions;
           for (let i = 0; i < p.length; i += 3) p[i + 1] = sample(p[i], p[i + 2]) + top + 0.35;
@@ -1466,7 +1669,39 @@ export async function buildCity(data, projector, hooks = {}) {
             ? wallBuckets[wallIndex].windows
             : wallBuckets[wallIndex].plain;
       for (const strip of strips) wallTarget.push(strip);
-      const door = doorStrip(outer, sample, base, top, streetEdge(outer, carriageways));
+      if (top >= 5.5) {
+        const cornice = corniceStrip(shell, sample, base, top);
+        if (cornice) corniceParts.push(cornice);
+      }
+      if (top >= 4.2) {
+        const plinth = plinthStrip(shell, sample, base);
+        if (plinth) plinthParts.push(plinth);
+      }
+      if (!styleName && rows > 0 && top - base > 4.5) {
+        let acc = 0;
+        for (let i = 0; i < shell.length; i++) {
+          const a = shell[i];
+          const b = shell[(i + 1) % shell.length];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (len >= 2.2) {
+            facadeSegments.push({
+              ax: a[0],
+              az: a[1],
+              bx: b[0],
+              bz: b[1],
+              y0: sample(a[0], a[1]) + base,
+              y1: sample(b[0], b[1]) + base,
+              base,
+              top,
+              floors: Math.max(1, rows),
+              seed,
+              acc,
+            });
+          }
+          acc += len;
+        }
+      }
+      const door = doorStrip(shell, sample, base, top, streetEdge(shell, carriageways));
       if (door) doorParts.push(door);
       const closedOuter = outer.concat([outer[0]]);
       const closedHoles = holes.map((hole) => hole.concat([hole[0]]));
@@ -1666,7 +1901,7 @@ export async function buildCity(data, projector, hooks = {}) {
     const windows = mergeList(wallBuckets[index].windows);
     if (windows) {
       const mesh = new THREE.Mesh(windows, facadeMaterial(color));
-      mesh.castShadow = false;
+      mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
     }
@@ -1690,12 +1925,42 @@ export async function buildCity(data, projector, hooks = {}) {
     const geometry = mergeList(parts);
     if (geometry) group.add(new THREE.Mesh(geometry, roofMaterial(color)));
   }
+  const plinthGeo = mergeList(plinthParts);
+  if (plinthGeo) {
+    const plinthMesh = new THREE.Mesh(
+      plinthGeo,
+      new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.9, metalness: 0.03, side: THREE.DoubleSide }),
+    );
+    plinthMesh.castShadow = true;
+    plinthMesh.receiveShadow = true;
+    group.add(plinthMesh);
+  }
+  const corniceGeo = mergeList(corniceParts);
+  if (corniceGeo) {
+    const corniceMesh = new THREE.Mesh(
+      corniceGeo,
+      new THREE.MeshStandardMaterial({ color: 0xd9d0c2, roughness: 0.74, metalness: 0.05, side: THREE.DoubleSide }),
+    );
+    corniceMesh.castShadow = true;
+    corniceMesh.receiveShadow = true;
+    group.add(corniceMesh);
+  }
   for (const [name, parts] of Object.entries(styledParts)) {
     const style = FACADE[name];
     const walls = mergeList(parts.walls);
-    if (walls) group.add(new THREE.Mesh(walls, styledFacade(style, name)));
+    if (walls) {
+      const wallMesh = new THREE.Mesh(walls, styledFacade(style, name));
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      group.add(wallMesh);
+    }
     const roofs = mergeList(parts.roofs);
-    if (roofs) group.add(new THREE.Mesh(roofs, roofMaterial(style.roof)));
+    if (roofs) {
+      const roofMesh = new THREE.Mesh(roofs, roofMaterial(style.roof));
+      roofMesh.castShadow = true;
+      roofMesh.receiveShadow = true;
+      group.add(roofMesh);
+    }
   }
   const keptTowers = [];
   for (const tower of towers.sort((a, b) => b.area - a.area)) {
@@ -1723,33 +1988,57 @@ export async function buildCity(data, projector, hooks = {}) {
   addShores(group, shoreRings, sample, box, riverY);
   const doors = geometryFromParts(doorParts);
   if (doors) {
-    group.add(new THREE.Mesh(doors, new THREE.MeshLambertMaterial({ color: 0x7a4e32, side: THREE.DoubleSide })));
+    group.add(new THREE.Mesh(doors, new THREE.MeshStandardMaterial({ color: 0x6a422c, roughness: 0.62, metalness: 0.04, side: THREE.DoubleSide })));
+  }
+  if (chimneys.length) {
+    const stack = new THREE.BoxGeometry(0.42, 1.15, 0.42);
+    stack.translate(0, 0.55, 0);
+    const cap = new THREE.BoxGeometry(0.52, 0.1, 0.52);
+    cap.translate(0, 1.16, 0);
+    const chimneyGeo = mergeGeometries([stack, cap], false);
+    const chimneyMesh = new THREE.InstancedMesh(
+      chimneyGeo,
+      new THREE.MeshStandardMaterial({ color: 0x8a5a48, roughness: 0.86, metalness: 0.04 }),
+      chimneys.length,
+    );
+    const dummy = new THREE.Object3D();
+    chimneys.forEach((item, index) => {
+      dummy.position.set(item.x, item.y, item.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      chimneyMesh.setMatrixAt(index, dummy.matrix);
+    });
+    chimneyMesh.instanceMatrix.needsUpdate = true;
+    chimneyMesh.castShadow = true;
+    chimneyMesh.name = 'chimneys';
+    group.add(chimneyMesh);
   }
 
   const parks = geometryFromParts(parkParts);
   if (parks) {
-    const parkMesh = new THREE.Mesh(parks, surfaceMaterial(data.grassMap, 0x3f7a38, 0.72, 'usti-grass-v6', -1));
+    const parkMesh = new THREE.Mesh(parks, surfaceMaterial(data.grassMap, 0x4d6840, 0.86, 'usti-grass-v7', -1));
     parkMesh.name = 'parks';
     parkMesh.renderOrder = 1;
     group.add(parkMesh);
   }
   const plazaMesh = geometryFromParts(paveParts);
   if (plazaMesh) {
-    const plazaObject = new THREE.Mesh(plazaMesh, surfaceMaterial(data.plazaMap, 0xcbb89a, 0.092, 'usti-plaza-v7', -2));
+    const plazaObject = new THREE.Mesh(plazaMesh, surfaceMaterial(data.plazaMap, 0xcbb89a, 0.52, 'usti-plaza-v11', -2));
     plazaObject.name = 'plaza';
     plazaObject.renderOrder = 1;
     group.add(plazaObject);
   }
   const walkMesh = geometryFromParts(walkParts);
   if (walkMesh) {
-    const walkObject = new THREE.Mesh(walkMesh, surfaceMaterial(data.paveMap, 0xc8bba8, 0.74, 'usti-walk-v6', -3));
+    const walkObject = new THREE.Mesh(walkMesh, surfaceMaterial(data.paveMap, 0xb7aa96, 0.55, 'usti-walk-v9', -3));
     walkObject.name = 'sidewalk';
     walkObject.renderOrder = 2;
     group.add(walkObject);
   }
   const asphalt = geometryFromParts(asphaltParts);
   if (asphalt) {
-    const asphaltMesh = new THREE.Mesh(asphalt, surfaceMaterial(data.asphaltMap, 0x3a4048, 0.92, 'usti-asphalt-v8', -4));
+    const asphaltMesh = new THREE.Mesh(asphalt, surfaceMaterial(data.asphaltMap, 0x3a4048, 0.38, 'usti-asphalt-v13', -4, 0.08));
     asphaltMesh.name = 'asphalt';
     asphaltMesh.renderOrder = 3;
     group.add(asphaltMesh);
@@ -1758,8 +2047,10 @@ export async function buildCity(data, projector, hooks = {}) {
   if (curbGeo) {
     const curbMesh = new THREE.Mesh(
       curbGeo,
-      new THREE.MeshLambertMaterial({
+      new THREE.MeshStandardMaterial({
         color: 0xb8b2a6,
+        roughness: 0.88,
+        metalness: 0.02,
         polygonOffset: true,
         polygonOffsetFactor: -6,
         polygonOffsetUnits: -6,
@@ -1905,6 +2196,7 @@ export async function buildCity(data, projector, hooks = {}) {
     riverSurface,
     basins,
     heroes,
+    facades: facadeSegments,
     centerlines: roads.centerlines,
     quayChains: roads.quayChains || [],
   };

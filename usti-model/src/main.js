@@ -8,7 +8,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import area from '../area.config.json';
 import { clipPolyline, makeProjector } from './geom.js';
 import { makeTerrain, terrainDetailFromBin, terrainFromBin } from './terrain.js';
-import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, sinkRiverChannel, walkBlocked, walkHeight } from './city.js';
+import { addBlocker, buildCity, cameraDistance, makeNameSprite, makeRoadHeightIndex, nightGlow, setReliefFacades, sinkRiverChannel, walkBlocked, walkHeight } from './city.js';
 import { fetchBytes, fileLabel, loadOptionalJson, parseJson } from './load.js';
 import { hudRects, updateLabels } from './labels.js';
 import { collectMapGeometry, createOverview } from './overview.js';
@@ -17,11 +17,15 @@ import { addJednoUstiMark, addStreetFurniture, addTrolleys } from './furniture.j
 import { addSignatureBridges, nearestWalkDeck, seatRoadsToDecks } from './bridges.js';
 import { placeQuayRibbon } from './quay.js';
 import { addHeroBuildings } from './landmarks.js';
+import { createFacadeRelief } from './facade-relief.js';
 import { addCableCar } from './cable.js';
 import { createDaylight, fetchAirQuality, fetchWeather } from './daylight.js';
 import { createAmbience } from './ambience.js';
 import { createGame } from './game.js';
 import { makeSceneTextures } from './surfaces.js';
+import { makePerson, posePerson } from './character.js';
+import { addTraffic, carBlocks } from './traffic.js';
+import { addLooseProps, createWalker, stepWalker } from './physics.js';
 
 const canvas = document.querySelector('#view');
 const titleEl = document.querySelector('#title');
@@ -80,22 +84,32 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PRESETS[quality].d
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.04;
 renderer.setClearColor(0x6ea4cc, 1);
-renderer.shadowMap.enabled = false;
+renderer.shadowMap.enabled = PRESETS[quality].shadows;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+envScene.add(new THREE.HemisphereLight(0xe8f2fa, 0x6d735c, 1.15));
+envScene.add(new THREE.Mesh(
+  new THREE.SphereGeometry(12, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0x8eb6d4, side: THREE.BackSide }),
+));
+scene.environment = pmrem.fromScene(envScene, 0.03).texture;
+scene.environmentIntensity = 0.26;
+pmrem.dispose();
 // Street-scale haze: distant blocks soften without hiding the whole centrum.
-scene.fog = new THREE.Fog(0xb7d0e4, 150, 1480);
-const hemi = new THREE.HemisphereLight(0xdce8f4, 0x6e8054, 0.5);
+scene.fog = new THREE.Fog(0xb7d0e4, 180, 1560);
+const hemi = new THREE.HemisphereLight(0xd5e4f0, 0x5c584c, 0.46);
 scene.add(hemi);
 const view = new THREE.Group();
 view.name = 'view';
 view.scale.x = -1;
 scene.add(view);
-const sun = new THREE.DirectionalLight(0xfff1d2, 2.35);
-const fill = new THREE.DirectionalLight(0xc5d6e8, 0.3);
+const sun = new THREE.DirectionalLight(0xffe2b8, 2.85);
+const fill = new THREE.DirectionalLight(0xc5d6e8, 0.26);
 fill.position.set(40, 30, -50);
 scene.add(fill);
 sun.position.set(-460, 780, 240);
@@ -209,12 +223,13 @@ const WALK_MIN = 1;
 const WALK_MAX = 16;
 
 const person = makePerson();
+const walker = createWalker();
 const blob = new THREE.Mesh(
   new THREE.CircleGeometry(0.38, 14),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }),
 );
 blob.rotation.x = -Math.PI / 2;
-person.scale.x = -1;
+person.scale.set(-1.06, 1.06, 1.06);
 view.add(person, blob);
 
 const clock = new THREE.Clock();
@@ -224,6 +239,7 @@ let labels = [];
 let bob = 0;
 let gait = 0;
 let groundMat = null;
+let relief = null;
 let waterMat = null;
 let lampMat = null;
 let poiMarks = [];
@@ -231,6 +247,9 @@ let lampLights = [];
 let waterPoints = [];
 let intro = 0;
 let furniture = null;
+let parkedCars = [];
+let traffic = null;
+let loose = null;
 let trolleys = null;
 let cable = null;
 let places = null;
@@ -263,7 +282,7 @@ const api = {
     if (Number.isFinite(next.camBack)) camBack = Math.min(22, Math.max(2.6, next.camBack));
   },
   blocked(x, z, radius = player.radius) {
-    return collision ? walkBlocked(collision, x, z, radius) : false;
+    return walkHits(x, z, radius);
   },
   sample(x, z) {
     return terrain.sample(x, z);
@@ -525,6 +544,8 @@ function setStatus(locked) {
 }
 
 function placeNear(x, z, yaw, pitch) {
+  walker.vx = 0;
+  walker.vz = 0;
   if (!collision) return false;
   let nx = null;
   let nz = null;
@@ -659,107 +680,44 @@ function climbLookout() {
   closePoi();
 }
 
+function walkHits(x, z, radius = player.radius) {
+  if (collision && walkBlocked(collision, x, z, radius)) return true;
+  if (traffic && carBlocks(traffic.cars, x, z, radius)) return true;
+  if (parkedCars.length && carBlocks(parkedCars, x, z, radius)) return true;
+  if (loose?.blocks(x, z, radius)) return true;
+  return false;
+}
+
 function tryMove(dx, dz) {
-  if (!collision) return;
+  if (!collision) return { x: false, z: false };
   const dist = Math.hypot(dx, dz);
-  const steps = Math.max(1, Math.ceil(dist / 0.32));
+  const steps = Math.max(1, Math.ceil(dist / 0.28));
+  let movedX = false;
+  let movedZ = false;
   for (let i = 0; i < steps; i++) {
     const sx = dx / steps;
     const sz = dz / steps;
     const nx = player.x + sx;
     const nz = player.z + sz;
-    if (!walkBlocked(collision, nx, nz, player.radius)) {
+    if (!walkHits(nx, nz, player.radius)) {
       player.x = nx;
       player.z = nz;
+      movedX = true;
+      movedZ = true;
       continue;
     }
-    if (!walkBlocked(collision, nx, player.z, player.radius)) player.x = nx;
-    else if (!walkBlocked(collision, player.x, nz, player.radius)) player.z = nz;
+    if (!walkHits(nx, player.z, player.radius)) {
+      player.x = nx;
+      movedX = true;
+    } else if (!walkHits(player.x, nz, player.radius)) {
+      player.z = nz;
+      movedZ = true;
+    }
   }
   player.y = walkHeight(collision, player.x, player.z, terrain.sample(player.x, player.z));
+  return { x: movedX, z: movedZ };
 }
 
-function limbBox(width, height, depth, material) {
-  return new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-}
-
-function makePerson() {
-  const skin = new THREE.MeshLambertMaterial({ color: 0xc4a07a });
-  const hair = new THREE.MeshLambertMaterial({ color: 0x2a2118 });
-  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f5d86 });
-  const pants = new THREE.MeshLambertMaterial({ color: 0x3c4654 });
-  const shoes = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
-  const group = new THREE.Group();
-  group.name = 'person';
-  const torso = limbBox(0.36, 0.46, 0.18, shirt);
-  torso.position.y = 1.14;
-  const head = limbBox(0.2, 0.22, 0.2, skin);
-  head.position.y = 1.52;
-  const cap = limbBox(0.21, 0.08, 0.21, hair);
-  cap.position.y = 1.64;
-  group.add(torso, head, cap);
-  const hipY = 0.9;
-  const upper = 0.4;
-  const lower = 0.4;
-  function leg(side) {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.09, hipY, 0);
-    const thigh = limbBox(0.12, upper, 0.12, pants);
-    thigh.position.y = -upper / 2;
-    const knee = new THREE.Group();
-    knee.position.y = -upper;
-    const shin = limbBox(0.11, lower, 0.11, pants);
-    shin.position.y = -lower / 2;
-    const foot = limbBox(0.12, 0.06, 0.2, shoes);
-    foot.position.set(0, -lower - 0.01, -0.05);
-    knee.add(shin, foot);
-    hip.add(thigh, knee);
-    return { hip, knee, foot };
-  }
-  function arm(side) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.24, 1.32, 0);
-    const upperArm = limbBox(0.09, 0.28, 0.09, shirt);
-    upperArm.position.y = -0.14;
-    const elbow = new THREE.Group();
-    elbow.position.y = -0.28;
-    const forearm = limbBox(0.08, 0.26, 0.08, skin);
-    forearm.position.y = -0.13;
-    elbow.add(forearm);
-    shoulder.add(upperArm, elbow);
-    return { shoulder, elbow };
-  }
-  const left = leg(-1);
-  const right = leg(1);
-  const leftArm = arm(-1);
-  const rightArm = arm(1);
-  group.add(left.hip, right.hip, leftArm.shoulder, rightArm.shoulder);
-  group.userData.rig = {
-    leftLeg: left.hip,
-    rightLeg: right.hip,
-    leftKnee: left.knee,
-    rightKnee: right.knee,
-    leftFoot: left.foot,
-    rightFoot: right.foot,
-    leftArm: leftArm.shoulder,
-    rightArm: rightArm.shoulder,
-    leftElbow: leftArm.elbow,
-    rightElbow: rightArm.elbow,
-  };
-  return group;
-}
-
-function posePerson(swing) {
-  const rig = person.userData.rig;
-  rig.leftLeg.rotation.x = swing * 0.7;
-  rig.rightLeg.rotation.x = -swing * 0.7;
-  rig.leftKnee.rotation.x = Math.max(0, swing) * 1.15;
-  rig.rightKnee.rotation.x = Math.max(0, -swing) * 1.15;
-  rig.leftArm.rotation.x = -swing * 0.62;
-  rig.rightArm.rotation.x = swing * 0.62;
-  rig.leftElbow.rotation.x = 0.18 + Math.max(0, -swing) * 0.4;
-  rig.rightElbow.rotation.x = 0.18 + Math.max(0, swing) * 0.4;
-}
 
 const solePoint = new THREE.Vector3();
 function lowestSole() {
@@ -800,13 +758,18 @@ function updatePlayer(dt) {
     const len = Math.hypot(mx, mz) || 1;
     const pace = photoMode ? 0.45 : 1;
     const speed = walkSpeed * (fast ? 2 : 1) * pace * Math.min(1, mag);
-    tryMove((mx / len) * speed * dt, (mz / len) * speed * dt);
+    player.vx = walker.vx;
+    player.vz = walker.vz;
+    stepWalker(walker, (mx / len) * speed, (mz / len) * speed, dt, walkHits, (dx, dz) => tryMove(dx, dz));
     bob += dt * (fast ? 9 : 7.2);
     gait = Math.min(1, gait + dt * 8);
   } else {
+    player.vx = walker.vx;
+    player.vz = walker.vz;
+    stepWalker(walker, 0, 0, dt, walkHits, (dx, dz) => tryMove(dx, dz));
     gait = Math.max(0, gait - dt * 6);
   }
-  posePerson(Math.sin(bob) * gait);
+  posePerson(person, Math.sin(bob) * gait, gait);
   person.rotation.y = player.yaw;
   person.position.set(player.x, player.y, player.z);
   person.updateMatrixWorld(true);
@@ -883,16 +846,17 @@ function applyQuality(level) {
   renderer.shadowMap.enabled = preset.shadows;
   sun.castShadow = preset.shadows;
   if (preset.shadows) {
-    const mapSize = quality === 'high' ? 2048 : 1024;
+    const mapSize = quality === 'high' ? 2048 : 1536;
     sun.shadow.mapSize.set(mapSize, mapSize);
     sun.shadow.bias = -0.00035;
-    sun.shadow.normalBias = 0.08;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.radius = 2.4;
     const shadowCam = sun.shadow.camera;
-    shadowCam.left = -90;
-    shadowCam.right = 90;
-    shadowCam.top = 90;
-    shadowCam.bottom = -90;
-    shadowCam.near = 4;
+    shadowCam.left = -110;
+    shadowCam.right = 110;
+    shadowCam.top = 110;
+    shadowCam.bottom = -110;
+    shadowCam.near = 8;
     shadowCam.far = 260;
     shadowCam.updateProjectionMatrix();
   }
@@ -903,12 +867,20 @@ function applyQuality(level) {
     // Instanced trees/furniture cast too — street shadows are the main grounding cue.
     obj.castShadow = preset.shadows && !obj.userData.noShadow && obj.name !== 'ground' && !street;
     obj.receiveShadow = preset.shadows && !obj.userData.noShadow;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      // The view group mirrors X, so caster winding is reversed. Draw both sides into the shadow map.
+      mat.shadowSide = THREE.DoubleSide;
+      mat.needsUpdate = true;
+    }
   });
   if (api.trees?.trunks) api.trees.trunks.count = Math.max(0, Math.floor(api.trees.trunks.userData.fullCount * preset.trees));
   if (api.trees?.canopy) api.trees.canopy.count = Math.max(0, Math.floor(api.trees.canopy.userData.fullCount * preset.trees));
   if (api.trees?.rings) api.trees.rings.count = Math.max(0, Math.floor(api.trees.rings.userData.fullCount * preset.trees));
   furniture?.setDensity(preset.furniture);
   trolleys?.setEnabled(quality !== 'low');
+  traffic?.setEnabled(true);
   setupComposer(preset.fxaa);
   const select = document.querySelector('#quality');
   if (select) select.value = quality;
@@ -1310,11 +1282,11 @@ function addGround(texture, grid) {
           vec4 sampledFar = texture2D(map, vMapUv * 0.38 + vec2(0.17, 0.11));
           vec4 grassMix = mix(sampledDiffuseColor, sampledFar, 0.34);
           diffuseColor *= grassMix;
-          diffuseColor.rgb *= 0.74 + grassMix.g * 0.5;
+          diffuseColor.rgb *= 1.15 + grassMix.g * 0.55;
         #endif`,
       );
     };
-    groundMat.customProgramCacheKey = () => 'usti-ground-grass-v4';
+    groundMat.customProgramCacheKey = () => 'usti-ground-grass-v5';
   }
   const mesh = new THREE.Mesh(geometry, groundMat);
   mesh.name = 'ground';
@@ -1629,6 +1601,11 @@ function frame(now) {
   if (playing) updatePoiMarks();
   updateLampLights(nightNow);
   if (trolleys && playing) trolleys.update(dt);
+  if (traffic && playing) traffic.update(dt, player);
+  relief?.update(player.x, player.z);
+  if (loose && playing) {
+    loose.update(dt, player, (x, z, radius) => walkBlocked(collision, x, z, radius), (x, z) => walkHeight(collision, x, z, terrain.sample(x, z)));
+  }
   if (cable && playing) cable.update(dt, terrain.sample.bind(terrain));
   if (playing && trolleys?.riding()) {
     const ride = trolleys.stepRide(dt);
@@ -1759,8 +1736,22 @@ async function boot() {
   }
   terrain = makeTerrain(terrainGrid, projector, detail);
   const sceneTex = makeSceneTextures();
-  addGround(sceneTex?.grass || null, terrain);
+  const [asphaltPhoto, pavePhoto, plazaPhoto, grassPhoto] = await Promise.all([
+    loadPublicTexture('/textures/asphalt.jpg'),
+    loadPublicTexture('/textures/paving.jpg'),
+    loadPublicTexture('/textures/plaza.jpg'),
+    loadPublicTexture('/textures/grass.jpg'),
+  ]);
+  for (const tex of [asphaltPhoto, pavePhoto, plazaPhoto, grassPhoto]) {
+    if (!tex) continue;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+  }
+  addGround(plazaPhoto || grassPhoto || sceneTex?.grass || null, terrain);
   setProgress(0.78, 'Sestavuji budovy…');
+  setReliefFacades(quality !== 'low');
   const city = await buildCity(
     {
       buildings: loaded.buildings,
@@ -1770,10 +1761,10 @@ async function boot() {
       trees: loaded.trees,
       startHint: area.startHint,
       terrain,
-      asphaltMap: sceneTex?.asphalt || null,
-      paveMap: sceneTex?.paving || null,
-      plazaMap: sceneTex?.plaza || null,
-      grassMap: sceneTex?.grass || null,
+      asphaltMap: asphaltPhoto || sceneTex?.asphalt || null,
+      paveMap: pavePhoto || sceneTex?.paving || null,
+      plazaMap: plazaPhoto || sceneTex?.plaza || null,
+      grassMap: grassPhoto || sceneTex?.grass || null,
       plasterMap: sceneTex?.plaster || null,
       roofMap: sceneTex?.roof || null,
       waterMap: sceneTex?.water || null,
@@ -1793,6 +1784,8 @@ async function boot() {
   collision = city.collision;
   const asphalt = city.group.getObjectByName('asphalt');
   const heroHits = addHeroBuildings(view, city.heroes, quality !== 'low');
+  relief = createFacadeRelief(city.facades, quality);
+  view.add(relief.group);
   for (const hit of heroHits) addBlocker(collision, hit);
   labels = city.labels;
   const poiNames = new Set((loaded.pois?.features || []).map((poi) => poi.name));
@@ -1873,6 +1866,7 @@ async function boot() {
   const jedno = addJednoUstiMark(view, projector, terrain.sample.bind(terrain), loaded.buildings);
   if (jedno) api.jednoUsti = jedno.userData.shot;
   lampMat = furniture.lampMat;
+  parkedCars = (furniture.cars || []).map((car) => ({ x: car.x, z: car.z, yaw: car.rot, radius: 1.28 }));
   const bridges = addSignatureBridges(view, {
     highways: loaded.highways,
     railways: loaded.railways,
@@ -1887,7 +1881,7 @@ async function boot() {
   collision.quayChains = city.quayChains || [];
   collision.waterY = city.waterY ?? 0.9;
   const riverRings = (city.basins || []).filter((basin) => basin.river).map((basin) => basin.outer);
-  const quayMap = sceneTex?.paving || null;
+  const quayMap = pavePhoto || sceneTex?.paving || null;
   if (quayMap) {
     quayMap.wrapS = THREE.RepeatWrapping;
     quayMap.wrapT = THREE.RepeatWrapping;
@@ -1930,6 +1924,14 @@ async function boot() {
     city.labelPoints.push({ text: stop.name, x: stop.x, z: stop.z, y: stop.y + 4.2, kind: 'stop' });
   }
   trolleys = quality === 'low' ? null : addTrolleys(view, loaded.routes, projector, terrain.sample.bind(terrain));
+  traffic = addTraffic(view, loaded.highways, projector, terrain.sample.bind(terrain), quality);
+  const square = projector.toLocal(14.040439, 50.660244);
+  loose = addLooseProps(view, terrain.sample.bind(terrain), [
+    { x: square[0] + 4.2, z: square[1] - 3.1 },
+    { x: square[0] - 5.4, z: square[1] + 2.6 },
+    { x: square[0] + 7.8, z: square[1] + 5.2 },
+    { x: square[0] - 2.2, z: square[1] - 6.4 },
+  ]);
   const glowMat = new THREE.MeshBasicMaterial({
     color: 0xffb15a,
     transparent: true,
@@ -1979,8 +1981,20 @@ async function boot() {
     };
     api.setHour = (hours) => {
       realClock = false;
-      hourShift = Number(hours) || 0;
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Prague',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(new Date());
+      const hour = Number(parts.find((part) => part.type === 'hour')?.value || 0);
+      const minute = Number(parts.find((part) => part.type === 'minute')?.value || 0);
+      hourShift = (Number(hours) || 0) - (hour + minute / 60);
     };
+    api.cars = () => ({
+      traffic: (traffic?.cars || []).map((car) => ({ x: car.x, z: car.z, yaw: car.yaw })),
+      parked: parkedCars.map((car) => ({ x: car.x, z: car.z })),
+    });
   }
   const bounds = { minX: projector.minX, maxX: projector.maxX, minZ: projector.minZ, maxZ: projector.maxZ };
   overview = createOverview({
