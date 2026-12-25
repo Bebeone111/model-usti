@@ -61,4 +61,8 @@ DMR 1G ani SRTM nebylo potřeba. Nové `npm run download` stáhne i terén; samo
 
 ## Textury povrchu
 
-Dlažba a asfalt blízko kamery jsou volné textury [Poly Haven](https://polyhaven.com) (CC0): `concrete_pavement` a `asphalt_02`, zmenšené na 512 px. Nejsou z hrejbrno.cz. Soubory: `public/textures/paving.jpg`, `public/textures/asphalt.jpg`.
+Dlažba, náměstí, tráva a asfalt blízko kamery berou volné textury ve složce `public/textures/` (`paving.jpg`, `plaza.jpg`, `asphalt.jpg`, `grass.jpg`). Nejsou z hrejbrno.cz ani ze Street View. Když se soubor nenačte, scéna použije vlastní procedurální povrch.
+
+## Fasády a Street View
+
+Google Street View se v modelu nepoužívá. Podmínky Google Maps Platform (§ 3.2.3) zakazují stahovat, ukládat a snímkovat obsah Street View a z mapového obsahu Google skládat odvozená 3D díla. Snímky Street View proto nebyly staženy, uloženy ani převedeny na textury. Fasády klíčových budov (šikmá věž, Palác Zdar, magistrát, divadlo, Forum, nádraží) jsou vlastní geometrie podle OSM půdorysu a veřejných popisů: Památkový katalog, Wikipedie, archiweb a texty architektů. Karty míst dál odkazují na OSM a Wikidata. Žádný snímek Street View v repozitáři není.

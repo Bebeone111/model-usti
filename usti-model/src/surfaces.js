@@ -60,14 +60,12 @@ export function makeSceneTextures() {
   if (cached) return cached;
   if (typeof document === 'undefined') return null;
   const plaster = canvasTexture(256, (x, y) => {
-    const n = fbm(x / 7.5, y / 7.5);
+    const n = fbm(x / 9.5, y / 9.2);
     const speck = hash(x, y);
-    const stain = fbm(x / 22, y / 16);
-    const grain = hash(x * 0.37, y * 1.9);
-    const trowel = Math.abs(Math.sin(y * 0.21 + fbm(x / 18, y / 11) * 2.4));
-    const crack = Math.abs(fbm(x / 6.5, y / 32) - 0.5) < 0.016 ? 26 : 0;
-    const base = 168 + n * 62 + speck * 28 + grain * 16 + trowel * 14 - stain * 42 - crack;
-    return [clampByte(base + 8), clampByte(base - 6), clampByte(base - 28)];
+    const stain = fbm(x / 28, y / 22);
+    const trowel = fbm(x / 18, y / 16);
+    const base = 198 + n * 18 + speck * 6 + trowel * 8 - stain * 12;
+    return [clampByte(base + 6), clampByte(base - 2), clampByte(base - 16)];
   });
   const roof = canvasTexture(256, (x, y) => {
     const row = Math.floor(y / 12);
@@ -89,32 +87,27 @@ export function makeSceneTextures() {
     const dry = fbm(x / 22, y / 19);
     const tuft = Math.abs(Math.sin(x * 0.72 + fbm(x / 4.4, y / 8) * 3.6));
     const dark = clump < 0.34 ? 28 : 0;
-    const g = 48 + clump * 150 + patch * 56 + blade * 42 + tuft * 28 - dry * 36 - dark;
-    const r = 32 + clump * 30 + dry * 86 + patch * 22;
-    const b = 14 + clump * 18 + patch * 14;
+    const g = 52 + clump * 48 + patch * 18 + blade * 12 + tuft * 8 - dry * 16 - dark * 0.4;
+    const r = 46 + clump * 22 + dry * 36 + patch * 10;
+    const b = 28 + clump * 14 + patch * 8;
     return [clampByte(r), clampByte(g), clampByte(b)];
   });
   const plaza = canvasTexture(512, (x, y) => {
-    const cell = 86;
-    const cx = Math.floor(x / cell);
-    const cy = Math.floor(y / cell);
-    const jx = (hash(cx, cy) - 0.5) * 16;
-    const jy = (hash(cx + 4, cy + 2) - 0.5) * 12;
-    const lx = x - cx * cell - jx;
-    const ly = y - cy * cell - jy;
-    const inset = 4.5 + hash(cx, cy + 9) * 2.6;
-    const grout = lx < inset || ly < inset || lx > cell - inset || ly > cell - inset;
-    const tone = hash(cx, cy);
-    const warm = hash(cx + 3, cy + 5);
-    const wear = fbm(x / 17, y / 17);
-    const pit = hash(x * 1.3, y * 1.7);
-    if (grout) {
-      const g = 108 + wear * 16;
-      return [clampByte(g + 12), clampByte(g * 0.88), clampByte(g * 0.7)];
+    const row = Math.floor(y / 11);
+    const shift = (row % 2) * 8;
+    const col = Math.floor((x + shift) / 16);
+    const lx = (x + shift) % 16;
+    const ly = y % 11;
+    const mortar = lx < 1.6 || ly < 1.5;
+    const band = Math.floor(x / 86) % 4 === 0 || Math.floor(y / 108) % 5 === 0;
+    if (mortar) return band ? [92, 88, 80] : [28, 30, 32];
+    const tone = hash(col, row);
+    if (band) {
+      const v = 168 + tone * 28;
+      return [clampByte(v + 8), clampByte(v), clampByte(v * 0.9)];
     }
-    const bevel = lx < inset + 5 || ly < inset + 5 ? 16 : lx > cell - inset - 6 || ly > cell - inset - 6 ? -14 : 0;
-    const v = 188 + tone * 42 + warm * 18 + wear * 18 - pit * 12 + bevel;
-    return [clampByte(v + 16 + warm * 10), clampByte(v * 0.92), clampByte(v * 0.74)];
+    const v = 42 + tone * 28;
+    return [clampByte(v), clampByte(v + 2), clampByte(v + 4)];
   });
   const paving = canvasTexture(256, (x, y) => {
     const row = Math.floor(y / 16);
@@ -132,13 +125,12 @@ export function makeSceneTextures() {
   });
   const asphalt = canvasTexture(256, (x, y) => {
     const grain = hash(x, y);
-    const grit = hash(x * 2.3, y * 1.7);
-    const stone = hash(Math.floor(x * 0.55), Math.floor(y * 0.55));
-    const patch = fbm(x / 18, y / 16);
-    const crack = Math.abs(fbm(x / 7, y / 30) - 0.5) < 0.02;
-    let v = crack ? 34 : 58 + grain * 58 + grit * 24 + stone * 20 + patch * 28;
-    if (stone > 0.92) v += 30;
-    return [clampByte(v), clampByte(v + 3), clampByte(v + 7)];
+    const stone = hash(Math.floor(x * 0.35), Math.floor(y * 0.35));
+    const patch = fbm(x / 28, y / 24);
+    const crack = Math.abs(fbm(x / 11, y / 36) - 0.5) < 0.012;
+    let v = crack ? 62 : 86 + grain * 8 + stone * 5 + patch * 10;
+    if (stone > 0.96) v += 8;
+    return [clampByte(v), clampByte(v + 2), clampByte(v + 5)];
   });
   const bark = canvasTexture(128, (x, y) => {
     const ridge = Math.abs(Math.sin(x * 0.7 + fbm(x / 6, y / 14) * 5.2));
@@ -169,9 +161,11 @@ export function makeSceneTextures() {
 }
 
 export function plasterMaterial(color, map) {
-  const material = new THREE.MeshLambertMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color,
     map: map || null,
+    roughness: 0.82,
+    metalness: 0.03,
     side: THREE.DoubleSide,
   });
   material.shadowSide = THREE.DoubleSide;

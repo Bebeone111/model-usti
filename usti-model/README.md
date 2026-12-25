@@ -1,6 +1,6 @@
 # Model Ústí — centrum
 
-Průchozí 3D model historického centra Ústí nad Labem s krátkou pěší hrou. Půdorysy, ulice, chodníky, stromy a jména jsou z OpenStreetMap, terén je DMR 5G a ortofoto ČÚZK. Chodí se pěšky, auta v téhle verzi nejsou.
+Průchozí 3D model historického centra Ústí nad Labem s krátkou pěší hrou. Půdorysy, ulice, chodníky, stromy a jména jsou z OpenStreetMap, terén je DMR 5G a ortofoto ČÚZK. Chodí se pěšky, s rozběhem, brzděním a skluzem podél zdí. Po ulicích jezdí auta se skloněnou karoserií, skly a světly; před chodcem i před jiným vozem zpomalí. Zaparkovaná auta stojí u obrubníků. Na náměstí jdou odstrčit bedny a koše. Fasády klíčových budov jsou vlastní geometrie podle veřejných popisů památek, ne snímky Street View.
 
 ## Spuštění
 
@@ -41,7 +41,7 @@ Viz `public/data/zdroje.md` (adresy, licence, datum, přesný bbox).
 
 ## Co v1 záměrně neumí
 
-Jednoduché výšky (tag `height`, jinak RÚIAN podlaží × 3,1 m když jsou v datech, jinak `building:levels` × 3 m, jinak 9 m, u garáží a kůlen 3,2 m) a stejný počet řad oken. Dveře jsou na straně do ulice. Střechy jsou ploché nebo valbové, fasáda není fotografie adresy. Kolize jen proti půdorysu (průchodem pod domem neprojdete), bez aut a interiérů.
+Jednoduché výšky (tag `height`, jinak RÚIAN podlaží × 3,1 m když jsou v datech, jinak `building:levels` × 3 m, jinak 9 m, u garáží a kůlen 3,2 m). Fasády mají různé rytmy oken, římsy a výlohy, nejsou to fotografie adres. Klíčové stavby (šikmá věž, sv. Vojtěch, červený kostel, Forum, Zdar, magistrát, divadlo, nádraží, Větruše) mají vlastní hmotu. Dveře jsou na straně do ulice. Střechy jsou ploché nebo valbové, na sedlových střechách jsou komíny. Kolize drží postavu na půdorysu domu, u zaparkovaných i jedoucích aut a u několika volných beden a košů na náměstí. Interiéry nejsou.
 
 Přechody (`highway=crossing` v OSM) se přichytí na střed nejbližší vozovky a zebra jde napříč jízdním pruhem. Když v OSM u bodu žádná vozovka neleží, přechod zůstane na původních souřadnicích; v současném bboxu se tak nestalo.
 

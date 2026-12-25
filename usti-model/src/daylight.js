@@ -140,15 +140,21 @@ export function createDaylight({ hemi, sun, fill, sky, fog, scene, camera }) {
     sun.position.set(-(player.x + x * 90), player.y + y * 90, player.z + z * 90);
     sun.target.position.set(-player.x, player.y, player.z);
     sun.target.updateMatrixWorld();
+    if (sun.castShadow) {
+      const dist = sun.position.distanceTo(sun.target.position);
+      sun.shadow.camera.near = Math.max(4, dist - 150);
+      sun.shadow.camera.far = dist + 170;
+      sun.shadow.camera.updateProjectionMatrix();
+    }
     // Strong sun and a low sky fill so facades, streets, and cast shadows stay readable.
-    sun.intensity = 0.72 + sunAmt * (wet ? 1.35 : 2.85);
+    sun.intensity = 0.85 + sunAmt * (wet ? 1.45 : 3.15);
     sun.color.set(sunAmt > 0.55 ? 0xfff1cc : wet ? 0xe8eef4 : 0xffe0b8);
-    hemi.intensity = 0.42 + sunAmt * 0.18;
+    hemi.intensity = 0.3 + sunAmt * 0.12;
     hemi.color.set(sunAmt > 0.45 ? 0xd4e4f4 : 0xb7c6dc);
-    hemi.groundColor.set(sunAmt > 0.45 ? 0x5a7048 : 0x4a5564);
+    hemi.groundColor.set(sunAmt > 0.45 ? 0x6a5a44 : 0x4a5564);
     if (fill) {
       fill.position.set(-(player.x - x * 70), player.y + 36, player.z - z * 70);
-      fill.intensity = 0.2 + sunAmt * 0.12;
+      fill.intensity = 0.12 + sunAmt * 0.08;
     }
     sky.material.uniforms.night.value = night;
     sky.material.uniforms.cloud.value = Math.max(cloud, wet ? 0.72 : 0);

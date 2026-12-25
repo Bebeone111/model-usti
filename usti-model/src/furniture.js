@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadWidth } from './geom.js';
+import { CAR_COLORS, carBodyGeometry, carBodyMaterial, carDetailGeometry, carGlassGeometry, carGlassMaterial, carLampGeometry, carLampMaterial, carMaterial } from './vehicles.js';
 
 const NOT_CARRIAGE = new Set(['footway', 'path', 'steps', 'pedestrian', 'cycleway', 'track', 'platform']);
 const SNAP_MAX = 16;
@@ -69,21 +70,14 @@ function instanced(geometry, material, points, place) {
 
 function stripeGeometry() {
   const pieces = [];
-  for (let i = 0; i < 4; i++) {
-    const piece = new THREE.BoxGeometry(0.48, 0.07, 3.4);
-    piece.translate((i - 1.5) * 0.95, 0, 0);
+  for (let i = 0; i < 7; i++) {
+    const piece = new THREE.BoxGeometry(0.42, 0.035, 3.15);
+    piece.translate((i - 3) * 0.72, 0, 0);
     pieces.push(piece);
   }
   return mergeGeometries(pieces, false);
 }
 
-function carGeometry() {
-  const body = new THREE.BoxGeometry(1.7, 0.55, 4.1);
-  body.translate(0, 0.55, 0);
-  const cabin = new THREE.BoxGeometry(1.5, 0.48, 2.1);
-  cabin.translate(0, 1.05, -0.15);
-  return mergeGeometries([body, cabin], false);
-}
 
 function fenceGeometry() {
   const rail = new THREE.BoxGeometry(2.2, 0.06, 0.05);
@@ -134,7 +128,7 @@ export function addStreetFurniture(group, collection, projector, sample, highway
           z: hit.z,
           y: sample(hit.x, hit.z),
           rot: yaw,
-          scaleZ: Math.max(3.2, Math.min(12, hit.width * 0.92)) / 3.4,
+          scaleZ: Math.max(2.6, Math.min(7.2, hit.width * 0.78)) / 3.15,
         });
       } else {
         missedCrossings += 1;
@@ -147,6 +141,26 @@ export function addStreetFurniture(group, collection, projector, sample, highway
     for (const [dx, dz] of [[-12, -8], [10, -9], [12, 8], [-9, 11], [0, -14], [16, 2]]) {
       lamps.push({ x: square[0] + dx, z: square[1] + dz, y: sample(square[0] + dx, square[1] + dz), rot: 0, name: '' });
     }
+  }
+  const squareTrees = [];
+  for (const [dx, dz, scale] of [
+    [-20, -18, 1.12],
+    [-8, -22, 1.02],
+    [6, -20, 1.16],
+    [18, -16, 1.0],
+    [22, -6, 1.08],
+    [-24, -8, 0.96],
+    [-16, 8, 1.04],
+    [4, 10, 1.1],
+    [16, 6, 0.98],
+    [-6, -6, 1.06],
+    [10, -8, 1.0],
+  ]) {
+    const x = square[0] + dx;
+    const z = square[1] + dz;
+    if (!inside(projector, x, z)) continue;
+    squareTrees.push({ x, z, y: sample(x, z), rot: unit(x, z, 51) * Math.PI * 2, scale });
+    benches.push({ x: x + 2.4, z: z + 0.6, y: sample(x + 2.4, z + 0.6), rot: unit(x, z, 52) * Math.PI });
   }
   // Fill sparse OSM lamps: rhythmic poles along carriageways (~32 m).
   const lampClaim = new Set();
@@ -182,8 +196,8 @@ export function addStreetFurniture(group, collection, projector, sample, highway
     const tz = seg.dz / len;
     const nx = -tz;
     const nz = tx;
-    for (let d = 8; d < len - 6; d += 20) {
-      if (unit(seg.ax + tx * d, seg.az + tz * d, 31) > 0.55) continue;
+    for (let d = 8; d < len - 6; d += 22) {
+      if (unit(seg.ax + tx * d, seg.az + tz * d, 31) > 0.58) continue;
       const side = unit(seg.ax + d, seg.az, 32) > 0.5 ? 1 : -1;
       const x = seg.ax + tx * d + nx * (seg.width * 0.5 - 1.15) * side;
       const z = seg.az + tz * d + nz * (seg.width * 0.5 - 1.15) * side;
@@ -244,7 +258,7 @@ export function addStreetFurniture(group, collection, projector, sample, highway
   stopGeo.translate(0, 1.7, 0);
   const stopCap = new THREE.BoxGeometry(1.15, 0.08, 0.7);
   stopCap.translate(0, 3.2, 0.2);
-  const carColors = [0xe4e8ec, 0x2c333c, 0xa33a32, 0x2a5f96, 0xd2c4a4, 0x3f6a42];
+  const carColors = CAR_COLORS;
   const meshes = [
     instanced(mergeGeometries([benchGeo, backGeo]), new THREE.MeshLambertMaterial({ color: 0x6d4c34 }), benches, (dummy, point) => {
       dummy.position.set(point.x, point.y, point.z);
@@ -277,7 +291,24 @@ export function addStreetFurniture(group, collection, projector, sample, highway
       dummy.scale.set(1, 1, 1);
     }),
   ];
-  const carMesh = instanced(carGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff }), cars, (dummy, point) => {
+  const carBodyMat = carBodyMaterial();
+  carBodyMat.vertexColors = false;
+  const carMesh = instanced(carBodyGeometry(), carBodyMat, cars, (dummy, point) => {
+    dummy.position.set(point.x, point.y, point.z);
+    dummy.rotation.set(0, point.rot, 0);
+    dummy.scale.set(1, 1, 1);
+  });
+  const carDetail = instanced(carDetailGeometry(), carMaterial(), cars, (dummy, point) => {
+    dummy.position.set(point.x, point.y, point.z);
+    dummy.rotation.set(0, point.rot, 0);
+    dummy.scale.set(1, 1, 1);
+  });
+  const carGlass = instanced(carGlassGeometry(), carGlassMaterial(), cars, (dummy, point) => {
+    dummy.position.set(point.x, point.y, point.z);
+    dummy.rotation.set(0, point.rot, 0);
+    dummy.scale.set(1, 1, 1);
+  });
+  const carLamps = instanced(carLampGeometry(), carLampMaterial(), cars, (dummy, point) => {
     dummy.position.set(point.x, point.y, point.z);
     dummy.rotation.set(0, point.rot, 0);
     dummy.scale.set(1, 1, 1);
@@ -290,6 +321,49 @@ export function addStreetFurniture(group, collection, projector, sample, highway
     });
     if (carMesh.instanceColor) carMesh.instanceColor.needsUpdate = true;
     meshes.push(carMesh);
+  }
+  if (carDetail) meshes.push(carDetail);
+  if (carGlass) meshes.push(carGlass);
+  if (carLamps) meshes.push(carLamps);
+  if (squareTrees.length) {
+    const trunk = new THREE.CylinderGeometry(0.16, 0.22, 2.6, 8);
+    trunk.translate(0, 1.3, 0);
+    const canopy = new THREE.IcosahedronGeometry(1.35, 1);
+    canopy.scale(1.2, 0.78, 1.1);
+    canopy.translate(0.15, 3.45, -0.1);
+    const canopyB = new THREE.IcosahedronGeometry(0.95, 1);
+    canopyB.scale(1.05, 0.8, 1);
+    canopyB.translate(-0.55, 3.95, 0.25);
+    const canopyMerged = mergeGeometries([canopy, canopyB], false);
+    meshes.push(instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: 0.9 }), squareTrees, (dummy, point) => {
+      dummy.position.set(point.x, point.y, point.z);
+      dummy.rotation.set(0, point.rot, 0);
+      dummy.scale.set(point.scale, point.scale, point.scale);
+    }));
+    meshes.push(instanced(canopyMerged, new THREE.MeshStandardMaterial({ color: 0x3f6a38, roughness: 0.86 }), squareTrees, (dummy, point) => {
+      dummy.position.set(point.x, point.y, point.z);
+      dummy.rotation.set(0, point.rot, 0);
+      dummy.scale.set(point.scale * 1.05, point.scale * 0.92, point.scale);
+    }));
+    const fountainSpots = [[-6, 2], [7, -3], [0, 12], [-12, -4], [14, 8]].map(([dx, dz]) => {
+      const x = square[0] + dx;
+      const z = square[1] + dz;
+      return { x, z, y: sample(x, z) };
+    });
+    const ring = new THREE.TorusGeometry(1.15, 0.08, 8, 20);
+    ring.rotateX(Math.PI / 2);
+    const water = new THREE.CircleGeometry(1.05, 20);
+    water.rotateX(-Math.PI / 2);
+    meshes.push(instanced(ring, new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.55, metalness: 0.2 }), fountainSpots, (dummy, point) => {
+      dummy.position.set(point.x, point.y + 0.08, point.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+    }));
+    meshes.push(instanced(water, new THREE.MeshStandardMaterial({ color: 0x3d6d82, roughness: 0.12, metalness: 0.35 }), fountainSpots, (dummy, point) => {
+      dummy.position.set(point.x, point.y + 0.05, point.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+    }));
   }
   const zebra = instanced(
     stripeGeometry(),
@@ -321,6 +395,7 @@ export function addStreetFurniture(group, collection, projector, sample, highway
     lampMat,
     lamps,
     stops,
+    cars,
     counts: {
       bench: benches.length,
       lamp: lamps.length,
