@@ -21,16 +21,16 @@ function facadeRhythm(seed) {
 }
 
 function windowUnit() {
-  const recess = new THREE.BoxGeometry(1.02, 1.78, 0.34);
-  recess.translate(0, 0, -0.14);
-  const frame = new THREE.BoxGeometry(1.28, 2.04, 0.14);
-  const glass = new THREE.BoxGeometry(0.86, 1.58, 0.04);
+  const recess = new THREE.BoxGeometry(1.12, 2.05, 0.38);
+  recess.translate(0, 0, -0.16);
+  const frame = new THREE.BoxGeometry(1.4, 2.32, 0.16);
+  const glass = new THREE.BoxGeometry(0.96, 1.84, 0.04);
   glass.translate(0, 0, 0.08);
-  const sill = new THREE.BoxGeometry(1.46, 0.1, 0.36);
-  sill.translate(0, -1.08, 0.16);
-  const lintel = new THREE.BoxGeometry(1.4, 0.12, 0.24);
-  lintel.translate(0, 1.08, 0.1);
-  const mullion = new THREE.BoxGeometry(0.05, 1.52, 0.05);
+  const sill = new THREE.BoxGeometry(1.58, 0.12, 0.4);
+  sill.translate(0, -1.22, 0.18);
+  const lintel = new THREE.BoxGeometry(1.52, 0.14, 0.26);
+  lintel.translate(0, 1.22, 0.1);
+  const mullion = new THREE.BoxGeometry(0.055, 1.76, 0.05);
   mullion.translate(0, 0, 0.1);
   return { recess, frame, glass, sill, lintel, mullion };
 }
@@ -139,8 +139,8 @@ export function createFacadeRelief(segments, quality = 'medium') {
         }
         for (let floor = 1; floor < seg.floors && n < cap; floor++) {
           const y = ground + floor * floorH + floorH * 0.5;
-          const sx = rhythm.width / 1.02;
-          const sy = rhythm.height / 1.78;
+          const sx = rhythm.width / 1.12;
+          const sy = rhythm.height / 2.05;
           place(recesses, n, x - nx * 0.05, y, z - nz * 0.05, yaw, sx, sy);
           place(frames, n, x, y, z, yaw, sx, sy);
           place(glass, n, x + nx * 0.03, y, z + nz * 0.03, yaw, sx, sy);

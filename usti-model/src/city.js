@@ -19,7 +19,7 @@ import { onDeck } from './bridges.js';
 import { plasterMaterial } from './surfaces.js';
 
 // Central-European street palette from the square: cream, ochre, dusty rose, sage, grey plaster.
-const WALLS = [0xe8d7b8, 0xdcc6a0, 0xf0e4d0, 0xc9ae82, 0xe2d0ae, 0xb99672, 0xe8dcc8, 0xd4b892, 0xf2ebe0, 0xc8a87e, 0xe6d4b4, 0xd8c4a4, 0xd9b7a4, 0xc5c0b2, 0xb7c0b4, 0xe4c9a8, 0xcfb59a, 0xf3e6d4];
+const WALLS = [0xf0d2a4, 0xe4b888, 0xf6ead4, 0xc9846a, 0xd7c08a, 0xb56a58, 0xe8d2b0, 0x8eaa96, 0xf3e4cc, 0xc4a06e, 0xe7c8b0, 0xa8b4be, 0xd9a090, 0xc9c2b4, 0x9aaf9c, 0xefd09a, 0xc9a07e, 0xf4ead8];
 const ROOFS = [0xc45a38, 0xb04830, 0xd06040, 0xa0402c, 0xbc5234, 0x984030, 0x7a463c, 0x5c646c, 0x4a6a62, 0x8a4a38];
 const LANDMARKS = {
   95522479: 'pavel',
@@ -612,12 +612,12 @@ function facadeOnBeforeCompile(shader) {
       plaster = mix(plaster, plaster * vec3(0.62, 0.56, 0.5), brickOn * min(1.0, mortar) * 0.7);
       float dirt = smoothstep(0.0, 0.26, 1.0 - gfy) * ground;
       plaster *= 1.0 - dirt * 0.18;
-      float winW = mix(0.15, 0.23, fract(vSeed * 4.2));
-      if (style > 0.5 && style < 1.5) winW = 0.13;
+      float winW = mix(0.18, 0.28, fract(vSeed * 4.2));
+      if (style > 0.5 && style < 1.5) winW = 0.14;
       float winL = 0.5 - winW;
       float winR = 0.5 + winW;
-      float winB = mix(0.16, 0.12, step(0.5, style) * (1.0 - step(1.5, style)));
-      float winT = mix(0.86, 0.92, step(0.5, style) * (1.0 - step(1.5, style)));
+      float winB = mix(0.12, 0.1, step(0.5, style) * (1.0 - step(1.5, style)));
+      float winT = mix(0.9, 0.94, step(0.5, style) * (1.0 - step(1.5, style)));
       float pane = smoothstep(winL - aa, winL + aa, nx) * (1.0 - smoothstep(winR - aa, winR + aa, nx)) * smoothstep(winB - aa, winB + aa, fy) * (1.0 - smoothstep(winT - aa, winT + aa, fy));
       float frame = smoothstep(winL - 0.07, winL - 0.02, nx) * (1.0 - smoothstep(winR + 0.02, winR + 0.07, nx)) * smoothstep(winB - 0.07, winB - 0.02, fy) * (1.0 - smoothstep(winT + 0.02, winT + 0.07, fy)) * (1.0 - pane);
       float reveal = smoothstep(winL - 0.11, winL - 0.05, nx) * (1.0 - smoothstep(winR + 0.05, winR + 0.11, nx)) * smoothstep(winB - 0.11, winB - 0.05, fy) * (1.0 - smoothstep(winT + 0.05, winT + 0.11, fy)) * (1.0 - pane);
@@ -637,7 +637,7 @@ function facadeOnBeforeCompile(shader) {
       float shopMullion = shop * (1.0 - smoothstep(0.012, 0.03, abs(nx - 0.5)));
       float entry = ground * smoothstep(0.4, 0.43, nx) * (1.0 - smoothstep(0.57, 0.6, nx)) * (1.0 - smoothstep(0.72, 0.78, gfy));
       float awning = ground * shops * smoothstep(0.84, 0.87, gfy) * (1.0 - smoothstep(0.95, 0.98, gfy)) * smoothstep(0.05, 0.09, nx) * (1.0 - smoothstep(0.91, 0.95, nx));
-      float painted = (1.0 - ground) * (1.0 - uRelief);
+      float painted = (1.0 - ground) * mix(1.0, 0.35, uRelief);
       plaster = mix(plaster, plaster * vec3(0.62, 0.58, 0.52), reveal * painted * 0.85);
       plaster = mix(plaster, vec3(0.93, 0.9, 0.84), frame * painted);
       plaster = mix(plaster, glass, pane * painted);
@@ -653,8 +653,10 @@ function facadeOnBeforeCompile(shader) {
       float course = 1.0 - smoothstep(0.03, 0.07, fy);
       plaster *= mix(1.0, 0.74, course);
       plaster *= vec3(1.06, 1.0, 0.92);
-      float cornice = smoothstep(0.88, 0.93, fy) * (1.0 - ground);
-      plaster = mix(plaster, vec3(0.78, 0.72, 0.64), cornice * 0.55);
+      float cornice = smoothstep(0.84, 0.9, fy) * (1.0 - ground);
+      plaster = mix(plaster, vec3(0.86, 0.8, 0.7), cornice * 0.72);
+      float balcony = (1.0 - ground) * step(2.5, style) * smoothstep(0.08, 0.12, fy) * (1.0 - smoothstep(0.2, 0.24, fy)) * smoothstep(0.18, 0.24, nx) * (1.0 - smoothstep(0.76, 0.82, nx));
+      plaster = mix(plaster, vec3(0.42, 0.4, 0.38), balcony * 0.65);
       float plinth = ground * (1.0 - smoothstep(0.08, 0.16, gfy));
       plaster = mix(plaster, plaster * vec3(0.6, 0.56, 0.5), plinth);
       float recess = pane * painted * (0.12 + 0.1 * (1.0 - fy));
@@ -759,7 +761,7 @@ function facadeMaterial(color) {
   material.shadowSide = THREE.DoubleSide;
   if (facadeMaps.plaster) {
     material.onBeforeCompile = facadeOnBeforeCompile;
-    material.customProgramCacheKey = () => (reliefFacades ? 'usti-facade-v27-relief' : 'usti-facade-v27-pbr');
+    material.customProgramCacheKey = () => (reliefFacades ? 'usti-facade-v28-relief' : 'usti-facade-v28-pbr');
   }
   return material;
 }

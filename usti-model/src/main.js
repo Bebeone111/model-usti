@@ -264,8 +264,11 @@ let goalMark = null;
 const ambience = createAmbience();
 let hudAt = 0;
 
-const api = {
+  const api = {
   ready: false,
+  setLook(name) {
+    shotLook = name || '';
+  },
   getState() {
     const [lon, lat] = projector.toLonLat(player.x, player.z);
     return { x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch, lon, lat, camBack, pointerLocked };
@@ -832,6 +835,16 @@ function updateCamera() {
     camera.lookAt(-(player.x + fx * 36), player.y + 1.55 + sin * 8, player.z + fz * 36);
     return;
   }
+  if (shotMode && (shotLook === 'tower' || shotLookQuery === 'tower')) {
+    camera.position.set(-(player.x - fx * 42), player.y + 14, player.z - fz * 42);
+    camera.lookAt(-(player.x + fx * 4), player.y + 38, player.z + fz * 4);
+    return;
+  }
+  if (shotMode && (shotLook === 'zdar' || shotLookQuery === 'zdar')) {
+    camera.position.set(-(player.x - fx * 34), player.y + 10, player.z - fz * 34);
+    camera.lookAt(-(player.x + fx * 8), player.y + 14, player.z + fz * 8);
+    return;
+  }
   if (shotMode) {
     camera.lookAt(-(player.x + fx * 18), player.y + 1.4 + sin * 10, player.z + fz * 18);
     return;
@@ -1348,11 +1361,11 @@ function reveal() {
     startGame();
     wantGame = false;
     intro = shotMode ? 0 : 1;
-    camBack = shotMode ? 6.4 : 16.5;
+    camBack = shotMode ? 4.6 : 16.5;
     if (!shotMode) player.pitch = -0.7;
   } else {
     intro = shotMode ? 0 : 1;
-    camBack = shotMode ? 6.4 : 16.5;
+    camBack = shotMode ? 4.6 : 16.5;
     if (shotMode) setThirdPerson(shotParams.get('tp') === '1');
     if (!shotMode) player.pitch = -0.7;
   }

@@ -14,7 +14,7 @@ function limb(radius, length, material, segs = 10) {
 export function makePerson() {
   const skin = mat(0xc9956e, 0.55, 0.02);
   const hair = mat(0x241c16, 0.84, 0.02);
-  const jacket = mat(0x1f4f78, 0.52, 0.08);
+  const jacket = mat(0x2f6ea3, 0.58, 0.06);
   const shirt = mat(0xe4dccf, 0.68, 0.03);
   const pants = mat(0x2a3340, 0.76, 0.04);
   const shoes = mat(0x1a1612, 0.42, 0.14);
@@ -32,15 +32,15 @@ export function makePerson() {
   hips.castShadow = true;
   group.add(hips);
 
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.34, 5, 12), jacket);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.36, 5, 12), jacket);
   torso.position.y = 1.22;
-  torso.scale.set(1.22, 1, 0.82);
-  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.16, 12), jacket);
+  torso.scale.set(1.08, 1, 0.72);
+  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.2, 12), jacket);
   hem.position.y = 0.98;
-  hem.scale.set(1.15, 1, 0.78);
+  hem.scale.set(1.05, 1, 0.72);
   hem.castShadow = true;
   group.add(hem);
-  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.32, 4, 10), jacket);
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.38, 4, 10), jacket);
   shoulders.position.y = 1.42;
   shoulders.rotation.z = Math.PI / 2;
   shoulders.castShadow = true;
@@ -57,23 +57,23 @@ export function makePerson() {
   collar.position.y = 1.43;
   group.add(collar);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.08, 10), skin);
-  neck.position.y = 1.47;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.046, 0.12, 10), skin);
+  neck.position.y = 1.5;
   group.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.108, 16, 14), skin);
-  head.position.y = 1.59;
-  head.scale.set(0.9, 1.08, 0.94);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 14), skin);
+  head.position.y = 1.62;
+  head.scale.set(0.88, 1.12, 0.92);
   head.castShadow = true;
   group.add(head);
 
   const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hair);
-  hairCap.position.y = 1.635;
+  hairCap.position.y = 1.665;
   hairCap.scale.set(1.02, 0.92, 1.08);
   group.add(hairCap);
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), hair);
-  hairBack.position.set(0, 1.58, 0.06);
-  hairBack.scale.set(1.05, 0.7, 0.8);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), hair);
+  hairBack.position.set(0, 1.6, 0.05);
+  hairBack.scale.set(1.08, 0.85, 0.95);
   group.add(hairBack);
 
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), skin);
@@ -130,16 +130,18 @@ export function makePerson() {
 
   function arm(side) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.27, 1.36, 0);
-    const upperArm = limb(0.048, 0.3, jacket);
-    upperArm.position.y = -0.15;
+    shoulder.position.set(side * 0.3, 1.36, 0);
+    shoulder.rotation.z = side * 0.28;
+    const upperArm = limb(0.05, 0.32, jacket);
+    upperArm.position.y = -0.16;
     const elbow = new THREE.Group();
-    elbow.position.y = -0.3;
-    const forearm = limb(0.04, 0.28, jacket);
-    forearm.position.y = -0.14;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), skin);
-    hand.position.y = -0.3;
-    hand.scale.set(0.85, 1.25, 0.6);
+    elbow.position.y = -0.32;
+    elbow.rotation.x = 0.18;
+    const forearm = limb(0.042, 0.3, jacket);
+    forearm.position.y = -0.15;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), skin);
+    hand.position.y = -0.32;
+    hand.scale.set(0.8, 1.35, 0.55);
     elbow.add(forearm, hand);
     shoulder.add(upperArm, elbow);
     return { shoulder, elbow };
@@ -175,8 +177,10 @@ export function posePerson(person, swing, gait = 1) {
   rig.rightKnee.rotation.x = Math.max(0, -swing) * 1.28;
   rig.leftArm.rotation.x = -swing * 0.72;
   rig.rightArm.rotation.x = swing * 0.72;
-  rig.leftElbow.rotation.x = 0.24 + Math.max(0, -swing) * 0.48;
-  rig.rightElbow.rotation.x = 0.24 + Math.max(0, swing) * 0.48;
+  rig.leftArm.rotation.z = -0.28;
+  rig.rightArm.rotation.z = 0.28;
+  rig.leftElbow.rotation.x = 0.28 + Math.max(0, -swing) * 0.48;
+  rig.rightElbow.rotation.x = 0.28 + Math.max(0, swing) * 0.48;
   rig.leftLeg.rotation.z = 0.035;
   rig.rightLeg.rotation.z = -0.035;
 }

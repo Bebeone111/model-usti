@@ -291,7 +291,9 @@ export function addStreetFurniture(group, collection, projector, sample, highway
       dummy.scale.set(1, 1, 1);
     }),
   ];
-  const carMesh = instanced(carBodyGeometry(), carBodyMaterial(), cars, (dummy, point) => {
+  const carBodyMat = carBodyMaterial();
+  carBodyMat.vertexColors = false;
+  const carMesh = instanced(carBodyGeometry(), carBodyMat, cars, (dummy, point) => {
     dummy.position.set(point.x, point.y, point.z);
     dummy.rotation.set(0, point.rot, 0);
     dummy.scale.set(1, 1, 1);
